@@ -57,11 +57,23 @@ python -m http.server 8791 --directory docs  # then open http://127.0.0.1:8791
 `config/volumes.yaml` into JSON under `docs/data/`, which a dependency-free static
 site renders:
 
-- **`docs/index.html`** — overview: volume progress, a year-grouped contents list, and
-  browsable People / Places / Topics indexes (the seed of the Stage-4 wiki).
-- **`docs/viewer.html`** — the side-by-side reviewer: manuscript image ⟷ diplomatic
-  transcription ⟷ modern-English translation, per folio, with notes and page entities.
-  Toggle Diplomatic / Modern / Both; `←`/`→` arrows page through the volume.
+- **`docs/index.html`** — overview: the volume at a glance on a licensed opening, the sixteen
+  named events as cards, and the most-mentioned people and places.
+- **`docs/viewer.html`** — the side-by-side reader: manuscript image ⟷ diplomatic
+  transcription ⟷ modern-English translation, per folio, with the editorial apparatus keyed
+  and every entity on the page linked. Toggle Diplomatic / Modernised / Both; `←`/`→` page
+  through the volume.
+- **`docs/records.html`** — the filterable index of every person, place and event, with the
+  manuscript spelling variants, folio span and a mention-density strip per row.
+- **`docs/entity.html`** — one record: narrative, mention density, kinship, evidence trail,
+  and who it appears alongside.
+- **`docs/contents.html` / `glossary.html` / `map.html` / `timeline.html` / `charts.html`** —
+  the year-grouped contents, the glossary, and the three data views.
+
+Press <kbd>/</kbd> on any page to search; it matches spelling variants, so *barneill* finds
+*James Ross of Balneil*. The header's theme toggle overrides `prefers-color-scheme` and
+persists. Fonts are self-hosted under `docs/assets/fonts/` — **the site makes no external
+requests** and works offline.
 
 The generated JSON (`docs/data/`) is **not committed** — it is `.gitignore`d and rebuilt by
 CI on deploy, so the transcription markdown is the single source of truth. Run `build_site.py`

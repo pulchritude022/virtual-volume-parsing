@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Index — Stranraer Presbytery Archive</title>
+  <meta name="description" content="An index of every person, place and event named in the Stranraer Presbytery minutes, with manuscript spelling variants." />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="assets/style.css" />
+  <script>
+    // Apply the stored theme before first paint so there is no flash.
+    (function () {
+      try {
+        var t = localStorage.getItem('spa-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="name">Stranraer Presbytery</span>
+        <span class="kicker">Archive</span>
+      </a>
+      <span class="ref">CH2/341/1 &middot; 1641&ndash;1652</span>
+      <span class="spacer"></span>
+      <button class="search-trigger" id="search-trigger" aria-label="Search the archive">
+        <span class="lbl">Search the archive&hellip;</span>
+        <span class="spacer"></span>
+        <span class="key" aria-hidden="true">/</span>
+      </button>
+      <button class="theme-toggle" id="theme-toggle">Dark</button>
+    </div>
+    <nav class="navbar" aria-label="Main">
+      <div class="nav-group">
+        <span class="eyebrow">Read</span>
+        <a href="contents.html">Contents</a>
+        <a href="viewer.html">Viewer</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Explore</span>
+        <a href="map.html">Map</a>
+        <a href="timeline.html">Timeline</a>
+        <a href="charts.html">Charts</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Reference</span>
+        <a href="records.html">Index</a>
+        <a href="glossary.html">Glossary</a>
+      </div>
+      <span class="spacer"></span>
+      <a class="out" href="https://www.scotlandspeople.gov.uk/" target="_blank" rel="noopener">ScotlandsPeople &#8599;</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="records">
+      <div class="spinner">Loading&hellip;</div>
+    </div>
+  </main>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

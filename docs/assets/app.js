@@ -282,9 +282,21 @@ function paletteMarkup(volId) {
 
   const scrim = el('div', { class: 'pal-scrim', id: 'palette', onclick: closePalette }, box);
 
+  // Rows currently on screen. Kept so moving the selection can retint the
+  // existing nodes instead of rebuilding the list — rebuilding on hover
+  // destroys the element between mousedown and mouseup, and the click never
+  // fires. Only a change of query rebuilds.
+  let hits = [];
+
+  const highlight = (i, scroll) => {
+    SEARCH.sel = Math.max(0, Math.min(i, hits.length - 1));
+    const nodes = list.children;
+    for (let n = 0; n < nodes.length; n++) nodes[n].classList.toggle('on', n === SEARCH.sel);
+    if (scroll && nodes[SEARCH.sel]) nodes[SEARCH.sel].scrollIntoView({ block: 'nearest' });
+  };
+
   const draw = () => {
-    const q = input.value.trim().toLowerCase();
-    const hits = searchMatches(q);
+    hits = searchMatches(input.value.trim().toLowerCase());
     SEARCH.sel = Math.min(SEARCH.sel, Math.max(0, hits.length - 1));
     count.textContent = SEARCH.rows
       ? `${hits.length}${hits.length === 40 ? '+' : ''} of ${SEARCH.rows.length}`
@@ -299,7 +311,7 @@ function paletteMarkup(volId) {
       return el('a', {
         class: 'pal-row' + (i === SEARCH.sel ? ' on' : ''),
         href: entityHref(volId, r.kind, r.slug), role: 'option',
-        onmouseenter: () => { SEARCH.sel = i; draw(); },
+        onmouseenter: () => highlight(i, false),
       },
         el('span', { class: 'kind' }, KIND_SHORT[r.kind]),
         el('span', {}, el('span', { class: 'nm' }, r.name),
@@ -307,15 +319,13 @@ function paletteMarkup(volId) {
         el('span', { class: 'meta' },
           `${r.count} opening${r.count === 1 ? '' : 's'}${r.years ? ' · ' + yearRange(r.years) : ''}`));
     }));
-    const on = $('.pal-row.on', list);
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    highlight(SEARCH.sel, true);
   };
 
   input.addEventListener('input', () => { SEARCH.sel = 0; draw(); });
   input.addEventListener('keydown', (e) => {
-    const hits = searchMatches(input.value.trim().toLowerCase());
-    if (e.key === 'ArrowDown') { e.preventDefault(); SEARCH.sel = Math.min(hits.length - 1, SEARCH.sel + 1); draw(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); SEARCH.sel = Math.max(0, SEARCH.sel - 1); draw(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); highlight(SEARCH.sel + 1, true); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(SEARCH.sel - 1, true); }
     else if (e.key === 'Enter') {
       const r = hits[SEARCH.sel];
       if (r) { e.preventDefault(); location.href = entityHref(volId, r.kind, r.slug); }

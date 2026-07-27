@@ -550,6 +550,11 @@ function renderHero(v, index) {
         `Eleven years of church government in ${v.place || 'Galloway'}, transcribed opening by `,
         'opening: the planting of kirks, the subscription of the Covenant, refugees off the Irish ',
         'coast, and the discipline of ordinary people named nowhere else.'),
+      // The site is also a worked example of the service; say so plainly rather
+      // than leaving a reader to infer it from the commission block at the end.
+      el('p', { class: 'lede-note' },
+        'A finished worked example: what a bound, near-unreadable volume looks like once it has ',
+        'been read, rendered, structured and published.'),
       el('div', { class: 'hero-actions' },
         el('a', { class: 'btn primary', href: `viewer.html?vol=${encodeURIComponent(v.id)}` }, 'Start reading →'),
         el('a', { class: 'btn', href: `browse.html?vol=${encodeURIComponent(v.id)}` }, 'Browse the index'),

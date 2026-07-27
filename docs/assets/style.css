@@ -417,7 +417,14 @@ main { display: block; }
 }
 .hero .lede {
   font-family: var(--serif); font-size: var(--t-read); line-height: 1.55;
-  color: var(--ink2); margin: 0 0 30px; max-width: 46ch; text-wrap: pretty;
+  color: var(--ink2); margin: 0 0 18px; max-width: 46ch; text-wrap: pretty;
+}
+/* The positioning line: a step quieter than the lede, set off by a gold rule
+   so it reads as the author speaking rather than more description. */
+.hero .lede-note {
+  font-family: var(--serif); font-size: 16.5px; line-height: 1.55;
+  color: var(--ink3); margin: 0 0 30px; max-width: 46ch;
+  padding-left: 14px; border-left: 1px solid var(--gold);
 }
 .hero-actions { display: flex; gap: 12px; margin-bottom: 44px; flex-wrap: wrap; }
 

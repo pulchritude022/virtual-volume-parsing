@@ -9,35 +9,70 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Stranraer Presbytery Archive" />
   <meta property="og:title" content="Method — Stranraer Presbytery Archive" />
-  <meta property="og:description" content="How a bound seventeenth-century register became a searchable, cited archive: palaeography, editorial conventions, confidence ratings, and what was done by machine and by hand." />
+  <meta property="og:description" content="How a bound seventeenth-century register became a searchable, cited archive." />
   <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="assets/style.css" />
+  <script>
+    // Apply the stored theme before first paint so there is no flash.
+    (function () {
+      try {
+        var t = localStorage.getItem('spa-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <span class="brand"><a href="index.html">Stranraer Presbytery Archive</a><span class="ref">CH2/341/1</span></span>
-      <button class="nav-toggle" aria-label="Menu" aria-expanded="false">Menu</button>
-      <nav class="nav">
-        <a href="index.html">Overview</a>
+      <a class="brand" href="index.html">
+        <span class="name">Stranraer Presbytery</span>
+        <span class="kicker">Archive</span>
+      </a>
+      <span class="ref">CH2/341/1 &middot; 1641&ndash;1652</span>
+      <span class="spacer"></span>
+      <button class="search-trigger" id="search-trigger" aria-label="Search the archive">
+        <span class="lbl">Search the archive&hellip;</span>
+        <span class="spacer"></span>
+        <span class="key" aria-hidden="true">/</span>
+      </button>
+      <button class="theme-toggle" id="theme-toggle">Dark</button>
+    </div>
+    <nav class="navbar" aria-label="Main">
+      <div class="nav-group">
+        <span class="eyebrow">Read</span>
         <a href="contents.html">Contents</a>
         <a href="viewer.html">Viewer</a>
-        <a href="browse.html">Index</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Explore</span>
         <a href="map.html">Map</a>
         <a href="timeline.html">Timeline</a>
         <a href="charts.html">Charts</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Reference</span>
+        <a href="browse.html">Index</a>
         <a href="glossary.html">Glossary</a>
-        <a href="method.html" class="active">Method</a>
-      </nav>
-    </div>
+        <a href="method.html">Method</a>
+      </div>
+      <span class="spacer"></span>
+      <a class="out" href="https://www.scotlandspeople.gov.uk/" target="_blank" rel="noopener">ScotlandsPeople &#8599;</a>
+    </nav>
   </header>
 
-  <main class="wrap">
+  <main>
     <div class="doc">
-      <div class="hero">
+      <div class="doc-head">
         <div class="eyebrow">Method</div>
         <h1>How this archive was made</h1>
-        <p class="sub">
+        <p class="lede">
           What was done to the manuscript, in what order, by what means — and, just as
           importantly, what has <em>not</em> been done to it. Anyone using this material for
           research deserves to know exactly how far to trust it.
@@ -207,8 +242,8 @@
         notes, glossary, and narrative accounts are the author's own work.
       </p>
 
-      <div class="section invite">
-        <div class="card invite-card">
+      <div class="invite">
+        <div class="invite-card">
           <div class="eyebrow">About this project</div>
           <h2>If you have something like this</h2>
           <p>

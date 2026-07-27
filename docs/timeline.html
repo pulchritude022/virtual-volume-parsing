@@ -4,37 +4,72 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Timeline — Stranraer Presbytery Archive</title>
-  <meta name="description" content="The Stranraer Presbytery minutes set against the national events of the covenanting revolution, 1641–1652." />
+  <meta name="description" content="The volume's business set against the national events of 1641–1652." />
   <meta name="author" content="Aaron McCollough" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Stranraer Presbytery Archive" />
   <meta property="og:title" content="Timeline — Stranraer Presbytery Archive" />
-  <meta property="og:description" content="The Stranraer Presbytery minutes set against the national events of the covenanting revolution, 1641–1652." />
+  <meta property="og:description" content="The volume's business set against the national events of 1641–1652." />
   <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="assets/style.css" />
+  <script>
+    // Apply the stored theme before first paint so there is no flash.
+    (function () {
+      try {
+        var t = localStorage.getItem('spa-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <span class="brand"><a href="index.html">Stranraer Presbytery Archive</a><span class="ref">CH2/341/1</span></span>
-      <button class="nav-toggle" aria-label="Menu" aria-expanded="false">Menu</button>
-      <nav class="nav">
-        <a href="index.html">Overview</a>
+      <a class="brand" href="index.html">
+        <span class="name">Stranraer Presbytery</span>
+        <span class="kicker">Archive</span>
+      </a>
+      <span class="ref">CH2/341/1 &middot; 1641&ndash;1652</span>
+      <span class="spacer"></span>
+      <button class="search-trigger" id="search-trigger" aria-label="Search the archive">
+        <span class="lbl">Search the archive&hellip;</span>
+        <span class="spacer"></span>
+        <span class="key" aria-hidden="true">/</span>
+      </button>
+      <button class="theme-toggle" id="theme-toggle">Dark</button>
+    </div>
+    <nav class="navbar" aria-label="Main">
+      <div class="nav-group">
+        <span class="eyebrow">Read</span>
         <a href="contents.html">Contents</a>
         <a href="viewer.html">Viewer</a>
-        <a href="browse.html">Index</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Explore</span>
         <a href="map.html">Map</a>
-        <a href="timeline.html" class="active">Timeline</a>
+        <a href="timeline.html">Timeline</a>
         <a href="charts.html">Charts</a>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <div class="nav-group">
+        <span class="eyebrow">Reference</span>
+        <a href="browse.html">Index</a>
         <a href="glossary.html">Glossary</a>
         <a href="method.html">Method</a>
-      </nav>
-    </div>
+      </div>
+      <span class="spacer"></span>
+      <a class="out" href="https://www.scotlandspeople.gov.uk/" target="_blank" rel="noopener">ScotlandsPeople &#8599;</a>
+    </nav>
   </header>
 
-  <main class="wrap">
+  <main>
     <div id="timeline">
-      <div class="spinner">Loading timeline…</div>
+      <div class="spinner">Loading&hellip;</div>
     </div>
   </main>
 

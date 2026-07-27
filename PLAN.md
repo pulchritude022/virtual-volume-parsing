@@ -76,13 +76,57 @@ volumes and to the ~1796 German-handwriting journal later.
 - `data/<vol>/glossary.md` — Scots/Latin/ecclesiastical-procedural terms, parsed the same way.
 
 ### Stage 4 — Wiki generation  🟢 interactive wiki live
-- Dependency-free static site (`docs/index.html`, `docs/viewer.html`, `docs/entity.html`,
-  `docs/glossary.html`) renders the side-by-side viewer, an Events/People/Places/Topics home
-  index, cross-linked entity pages (narrative + cited evidence trail + related-entity chips),
-  and a glossary. No framework, no build tooling — regenerate with `python scripts/build_site.py`.
-- **Next:** write narratives for the remaining recurring entities as more images are transcribed;
-  consider a timeline view and a map of the Rhins parishes (both can reuse existing page
-  `year`/`sitting_date` and place data — no new extraction needed).
+- Dependency-free static site (`docs/index.html`, `contents.html`, `viewer.html`, `records.html`,
+  `entity.html`, `glossary.html`, `map.html`, `timeline.html`, `charts.html`, `404.html`) renders
+  the side-by-side viewer, a curated overview, a filterable records index, cross-linked entity
+  pages (narrative + cited evidence trail + related entities), a glossary, and four data views.
+  No framework, no build tooling — regenerate with `python scripts/build_site.py`.
+- **Next:** write narratives for the remaining recurring entities as more images are transcribed.
+
+### Stage 4b — Design overhaul ("Vellum & Ink")  🟢 done 2026-07-26
+Rebuilt the front-end around a real design system. See `DESIGN-BRIEF.md` for the brief and the
+three other directions that were considered.
+- **Tokens first.** `docs/assets/style.css` opens with a single token block (surface/ink ramp,
+  one accent, a modular type scale, two radii) and every component is built on it. Light and
+  dark are both first-class: `prefers-color-scheme` is the default signal and an explicit
+  header toggle overrides it, persisted in `localStorage` and applied before first paint.
+- **Self-hosted type.** EB Garamond / Inter / IBM Plex Mono as woff2 under `docs/assets/fonts/`,
+  split by `unicode-range` so only the latin subset (~220 KB) loads unless a page needs
+  latin-ext. **No external requests anywhere on the site** — it works offline.
+- **The chip wall is gone.** The overview was a flat list of 662 names; it is now a hero built
+  on a licensed opening, the sixteen events as cards (each with its own narrative blurb, date
+  range and mention-density strip), and curated leaderboards that link out to the full index.
+- **Search.** `/` anywhere opens a palette that matches names *and* the manuscript spelling
+  variants from `config/aliases.yaml` — "barneill" finds "James Ross of Balneil".
+- **`records.html`** is the new filterable index of all ~860 persons/places/events, with
+  variants, folio span and density per row.
+- **The viewer reads like an edition.** Image and text as a true spread; the diplomatic
+  transcription is set in the reading serif at 20px rather than 0.82rem monospace, and the
+  bracketed apparatus is classified (`[expansion]` / `[reading?]` / `[illeg.]`) with a key.
+- **One visual language across the data views.** Map, timeline, charts and network share a
+  single categorical ramp (theme-aware), one label style and one hairline treatment.
+- Accessibility: WCAG AA contrast in both themes, visible focus rings, `prefers-reduced-motion`
+  respected, keyboard-operable viewer and palette. Verified at 375px and 1440px.
+
+**Merged with the outward-facing showcase pass (2026-07-27).** That work landed on `main` against
+the old stylesheet; its *content* was carried across onto the new system rather than its markup:
+the seven-door explore grid, the family-historian entry point, the three-pass method teaser, the
+commission block, `method.html`, the byline/contact/rights footer (rendered once and mounted on
+every page, static ones included), and reader-facing load errors in place of build instructions.
+Three fixes from that pass were adopted outright: themes now render as flat dashed tags wherever
+they appear, since they are per-opening tags and not entities with pages; the internal
+`draft-needs-review` badge is gone while per-folio reading confidence stays; and page entities
+resolve through a lookup built from `index.json`, which the viewer has already fetched — so the
+viewer links every name on an opening with **no extra request**. `records.html` was folded into
+`browse.html` (the name `main` links to) and gained that pass's tab strip, `?kind=` and `?q=`
+parameters, and a Themes tab.
+
+**One additive change to `scripts/build_site.py`** was needed and is intentional: `_summ()` now
+also emits `variants`, `span`, `years`, `den` (a 24-bucket mention histogram) and `blurb` (the
+first sentence of the wiki narrative) for each entity summary. All five are derived from data
+the builder already had in memory — no new extraction, no front-matter changes. The heavy
+columns land in `entities/index.json` (loaded only by the records index and the search palette);
+`index.json` keeps the lean four so the overview's payload stays small.
 
 ### Stage 5 — Hosting
 - **Split by copyright, decided 2026-07-12:** the **images** stay private (gitignored, never

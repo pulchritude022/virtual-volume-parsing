@@ -607,9 +607,77 @@ def build_volume(vol_cfg: dict, with_images: bool, events_cfg: list[dict], alias
             (kdir / f"{e['slug']}.json").write_text(
                 json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def _blurb(narrative: str | None, limit: int = 190) -> str | None:
+        """One-sentence teaser from the head of a wiki narrative.
+
+        Used for the event cards on the overview so the card copy stays the
+        narrative's own words rather than a second hand-maintained summary.
+        Strips markdown emphasis, links and citation tokens, skips any leading
+        heading, then takes whole sentences up to `limit`.
+        """
+        if not narrative:
+            return None
+        body = []
+        for line in narrative.splitlines():
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            body.append(s)
+            if len(" ".join(body)) > limit * 2:
+                break
+        text = " ".join(body)
+        text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)   # links -> label
+        text = re.sub(r"\(?\bimg_\d{1,4}\b[^)]*\)?", "", text)  # citation tokens
+        text = re.sub(r"[*_`]", "", text)
+        text = re.sub(r"\s+", " ", text).strip()
+        if len(text) <= limit:
+            return text or None
+        out = ""
+        for sentence in re.split(r"(?<=[.!?])\s+", text):
+            if out and len(out) + len(sentence) + 1 > limit:
+                break
+            out = f"{out} {sentence}".strip()
+        return (out or text[:limit].rsplit(" ", 1)[0] + "…") or None
+
     def _summ(coll):
-        return [{"slug": e["slug"], "name": e["name"], "count": e["count"],
-                  "has_narrative": e.get("narrative") is not None} for e in coll]
+        """Summary rows for index.json and entities/index.json.
+
+        Additive to the original {slug,name,count,has_narrative}: also carries
+        the spelling `variants`, the folio `span`, the year range, and a
+        24-bucket mention histogram (`den`). All four are derived from data
+        already computed above — no new extraction, no new front-matter. They
+        let the records index and the search palette render density strips and
+        match on variants ("M'Kie" → "Mackie") without fetching all ~880 entity
+        files at page load.
+        """
+        n_images = vol_cfg.get("images") or 1
+        rows = []
+        for e in coll:
+            mentions = e.get("mentions", [])
+            nums = [m["image_number"] for m in mentions if m.get("image_number")]
+            years = [m["year"] for m in mentions if m.get("year")]
+            folios = [m["folios_ref"] for m in mentions if m.get("folios_ref")]
+
+            span = None
+            if folios:
+                span = f"f. {folios[0][0]} – f. {folios[-1][-1]}"
+
+            den = [0] * 24
+            for n in nums:
+                den[min(23, max(0, int((n - 1) / n_images * 24)))] += 1
+
+            rows.append({
+                "slug": e["slug"],
+                "name": e["name"],
+                "count": e["count"],
+                "has_narrative": e.get("narrative") is not None,
+                "variants": [v for v in e.get("variants", []) if v != e["name"]],
+                "span": span,
+                "years": [min(years), max(years)] if years else None,
+                "den": den,
+                "blurb": _blurb(e.get("narrative")),
+            })
+        return rows
 
     # ---- co-occurrence graph among the most-mentioned people -------------- #
     # Nodes = the top people; edges = how often two are named in the same
@@ -643,6 +711,13 @@ def build_volume(vol_cfg: dict, with_images: bool, events_cfg: list[dict], alias
         json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf-8")
 
     summaries_by_kind = {kind: _summ(finalized[kind]) for kind in ENTITY_KINDS}
+    # index.json is fetched by every page, so it carries only the lean columns.
+    # The heavy per-entity extras (variants / span / den) go to
+    # entities/index.json, which only the records index and the search palette
+    # load — keeping the home page's payload small.
+    LEAN = ("slug", "name", "count", "has_narrative")
+    lean_by_kind = {kind: [{k: r[k] for k in LEAN} for r in rows]
+                    for kind, rows in summaries_by_kind.items()}
     (ent_dir).mkdir(parents=True, exist_ok=True)
     (ent_dir / "index.json").write_text(
         json.dumps({"volume": volume_id,
@@ -669,8 +744,10 @@ def build_volume(vol_cfg: dict, with_images: bool, events_cfg: list[dict], alias
         "focus_case": vol_cfg.get("focus_case"),
         "transcribed_count": len(page_index),
         "pages": page_index,
-        "people": summaries_by_kind["person"],
-        "places": summaries_by_kind["place"],
+        "people": lean_by_kind["person"],
+        "places": lean_by_kind["place"],
+        # Events stay enriched here: there are only ~16 of them and the
+        # overview's event cards need the blurb, date range and density strip.
         "events": summaries_by_kind["event"],
         "topics": [{"name": n, "count": c} for n, c in topics.most_common()],
         "has_glossary": glossary is not None,

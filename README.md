@@ -59,24 +59,31 @@ python -m http.server 8791 --directory docs  # then open http://127.0.0.1:8791
 `config/volumes.yaml` into JSON under `docs/data/`, which a dependency-free static
 site renders:
 
-- **`docs/index.html`** — the landing page: what the volume is, headline counts, an entry
-  point for family historians, the reconstructed events, and the commission block.
+- **`docs/index.html`** — the landing page: the volume at a glance on a licensed opening,
+  headline counts, an entry point for family historians, the sixteen reconstructed events,
+  the most-mentioned people and places, and the commission block.
 - **`docs/viewer.html`** — the side-by-side reader: manuscript image ⟷ diplomatic
-  transcription ⟷ modern-English translation, per folio, with notes and page entities.
-  Toggle Diplomatic / Modern / Both; `←`/`→` arrows page through the volume. People and
-  places named on a page link through to their consolidated entity pages.
+  transcription ⟷ modern-English translation, per folio, with the editorial apparatus keyed
+  and every person and place linked through to its entity page. Toggle Diplomatic /
+  Modernised / Both; `←`/`→` page through the volume.
 - **`docs/contents.html`** — every transcribed opening, grouped by year.
-- **`docs/browse.html`** — the full indexes (`?kind=event|person|place|topic`), with a
-  type-to-filter box; `?q=` pre-fills it, which is how the overview links straight to a surname.
-- **`docs/entity.html`** — one consolidated page per person / place / event: narrative where
-  one has been written, kin ties, and a cited trail of every mention.
+- **`docs/browse.html`** — the full index of every person, place and event, with the manuscript
+  spelling variants, folio span and a mention-density strip per row. `?type=` selects a tab and
+  `?q=` pre-fills the filter, which is how the overview links straight to a surname.
+- **`docs/entity.html`** — one consolidated record: narrative, mention density, kin ties,
+  a cited evidence trail, and who it appears alongside.
 - **`docs/method.html`** — static page: editorial conventions, the confidence scale, and a
   plain statement of what was done by machine and what by hand. No data dependency.
 - **`docs/map.html` / `timeline.html` / `charts.html` / `glossary.html`** — the derived views.
 
-Page chrome (nav + footer) is duplicated across the HTML shells by hand; the footer itself is
-rendered once by `renderFooter()` in `app.js` and mounted on every page by the dispatcher, so the
-byline and rights line cannot drift between pages.
+Press <kbd>/</kbd> on any page to search; it matches spelling variants, so *barneill* finds
+*James Ross of Balneil*. The header's theme toggle overrides `prefers-color-scheme` and
+persists. Fonts are self-hosted under `docs/assets/fonts/` — **the site makes no external
+requests** and works offline.
+
+Page chrome (header + nav) is duplicated across the HTML shells by hand; the footer is rendered
+once by `renderFooter()` in `app.js` and mounted on every page by the dispatcher, so the byline
+and rights line cannot drift between pages.
 
 The generated JSON (`docs/data/`) is **not committed** — it is `.gitignore`d and rebuilt by
 CI on deploy, so the transcription markdown is the single source of truth. Run `build_site.py`

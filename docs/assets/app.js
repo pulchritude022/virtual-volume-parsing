@@ -40,6 +40,13 @@ async function getJSON(path) {
 
 const qs = (k) => new URLSearchParams(location.search).get(k);
 
+const SITE = {
+  author: 'Aaron McCollough',
+  company: 'Skyforward Design',
+  companyUrl: 'https://skyforwarddesign.com/',
+  email: 'aaron@skyforwarddesign.com',
+};
+
 function slugNumber(slug) {
   const m = /(\d+)/.exec(slug || '');
   return m ? parseInt(m[1], 10) : null;
@@ -71,11 +78,9 @@ function confBadge(conf) {
   return el('span', { class: `badge conf-${c.toLowerCase()}` }, c);
 }
 
-function statusBadge(status) {
-  if (!status) return null;
-  const cls = `badge status-${String(status).toLowerCase().replace(/[^a-z]+/g, '-')}`;
-  return el('span', { class: cls }, status.replace(/-/g, ' '));
-}
+/* No status badge: the draft/reviewed workflow state is internal bookkeeping.
+   Per-folio reading confidence is what a reader actually needs, and that is
+   stated on the opening itself. */
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -420,19 +425,33 @@ function blockLabel(text, extra) {
   return el('div', { class: 'block-label' }, el('span', {}, text), ...(extra || []));
 }
 
+/* One footer for every page, mounted at boot by the dispatcher, so the byline,
+   contact and rights line can never drift between pages. */
 function renderFooter() {
   return el('footer', { class: 'footer' },
-    el('span', {}, 'Transcriptions and translations are the work of this project, made with Claude Opus vision under human review.'),
-    el('span', { class: 'spacer' }),
-    el('a', { href: 'https://www.scotlandspeople.gov.uk/', target: '_blank', rel: 'noopener' }, 'ScotlandsPeople ↗'));
+    el('div', { class: 'footer-main' },
+      el('span', {},
+        'Transcription, translation and site by ',
+        el('b', {}, SITE.author), ' · ',
+        el('a', { href: SITE.companyUrl, target: '_blank', rel: 'noopener' }, SITE.company)),
+      el('span', { class: 'footer-sep', 'aria-hidden': 'true' }, '·'),
+      el('a', { href: `mailto:${SITE.email}?subject=${encodeURIComponent('Manuscript transcription enquiry')}` },
+        SITE.email)),
+    el('div', { class: 'footer-fine' },
+      'Manuscript images © National Records of Scotland (Crown copyright), shown via ',
+      el('a', { href: 'https://www.scotlandspeople.gov.uk/', target: '_blank', rel: 'noopener' }, 'ScotlandsPeople'),
+      ' within the twenty-image allowance. Transcriptions, translations and commentary are the ',
+      'author’s own work. Source: ', el('span', { class: 'ref-inline' }, 'NRS CH2/341/1'), '.'));
 }
 
+/* User-facing load failure. Build instructions belong in the README, not in
+   front of a reader who was sent a link. */
 function errorCard(err, what) {
   return el('div', { class: 'callout' },
-    el('b', {}, `Could not load ${what}. `),
-    'Run ', el('code', {}, 'python scripts/build_site.py'),
-    ' and open the site over http, not file://. ', el('br'),
-    el('span', { class: 'mono' }, err && err.message ? err.message : String(err)));
+    el('b', {}, `The ${what} could not be loaded. `),
+    'Please reload the page — if it keeps happening, ',
+    el('a', { href: `mailto:${SITE.email}` }, 'let me know'), '.',
+    err ? el('div', { class: 'err-detail' }, err.message ? err.message : String(err)) : null);
 }
 
 /* Mark the current page in the nav (the header markup is static in each HTML
@@ -470,16 +489,25 @@ async function initHome() {
     const index = await getJSON(`data/${primary.id}/index.json`);
     threadVolume(primary.id);
     markNav();
+    let glossaryTerms = 0;
+    try {
+      const g = await getJSON(`data/${primary.id}/glossary.json`);
+      glossaryTerms = (g.terms || []).length;
+    } catch { /* the glossary is optional */ }
 
     root.replaceChildren(
       renderHero(primary, index),
+      renderExplore(index, glossaryTerms),
       renderEvents(primary.id, index),
       renderLeaders(primary.id, index),
+      renderGenealogy(primary, index),
+      renderMethodTeaser(),
+      renderInvitation(),
       renderRights(),
       renderFooter());
     ensureLightbox();
   } catch (err) {
-    root.replaceChildren(errorCard(err, 'the archive'));
+    root.replaceChildren(errorCard(err, 'archive'));
   }
 }
 
@@ -524,7 +552,8 @@ function renderHero(v, index) {
         'coast, and the discipline of ordinary people named nowhere else.'),
       el('div', { class: 'hero-actions' },
         el('a', { class: 'btn primary', href: `viewer.html?vol=${encodeURIComponent(v.id)}` }, 'Start reading →'),
-        el('a', { class: 'btn', href: `records.html?vol=${encodeURIComponent(v.id)}` }, 'Browse the index')),
+        el('a', { class: 'btn', href: `browse.html?vol=${encodeURIComponent(v.id)}` }, 'Browse the index'),
+        el('a', { class: 'btn', href: 'method.html' }, 'How it was made')),
       el('div', { class: 'stats' },
         stat(done, `of ${total} openings`),
         stat(index.people.length, 'people'),
@@ -561,7 +590,7 @@ function renderEvents(volId, index) {
   return el('section', { class: 'home-section' },
     ruleHead(`${index.events.length === 16 ? 'Sixteen' : index.events.length} events shape the volume`,
       'Named episodes the minutes return to again and again. The best way in.',
-      `All ${index.events.length} events →`, `records.html?vol=${encodeURIComponent(volId)}&type=event`),
+      `All ${index.events.length} events →`, `browse.html?vol=${encodeURIComponent(volId)}&kind=event`),
     grid);
 }
 
@@ -573,7 +602,7 @@ function renderLeaders(volId, index) {
       el('div', { class: 'rule-head', style: 'margin-bottom:6px' },
         el('h2', { style: 'font-size:var(--t-h3)' }, title),
         el('span', { class: 'spacer' }),
-        el('a', { class: 'more', href: `records.html?vol=${encodeURIComponent(volId)}&type=${kind}` },
+        el('a', { class: 'more', href: `browse.html?vol=${encodeURIComponent(volId)}&kind=${kind}` },
           `All ${items.length} →`)),
       ...top.map((p) => el('a', { class: 'lead-row', href: entityHref(volId, kind, p.slug) },
         el('span', {}, el('span', { class: 'nm' }, cleanEntity(p.name))),
@@ -583,6 +612,121 @@ function renderLeaders(volId, index) {
   return el('section', { class: 'two-col' },
     col('Most-mentioned people', index.people || [], 'person', false),
     col('Places of business', index.places || [], 'place', true));
+}
+
+/* Seven doors into the same eleven years. Set on the hairline grid the event
+   cards use, so the overview reads as one system rather than a stack of
+   unrelated modules. */
+const EXPLORE = [
+  { href: 'contents.html', title: 'The openings',
+    blurb: 'Every transcribed opening in order, grouped by year, with the date of the sitting it records.' },
+  { href: 'viewer.html', title: 'Side-by-side viewer',
+    blurb: 'Manuscript image, diplomatic transcription and modern English together. Arrow keys page through the volume.' },
+  { href: 'browse.html', title: 'People, places & events',
+    blurb: 'The full index. Every name gets a page: a written account where one exists, and a cited trail of every appearance.' },
+  { href: 'map.html', title: 'Map of the Rhins',
+    blurb: 'The parishes of the presbytery, sized by how often each is named in the minutes.' },
+  { href: 'timeline.html', title: 'Timeline',
+    blurb: 'The volume’s own pulse against the wars, purges and settlements happening around it.' },
+  { href: 'charts.html', title: 'Charts & networks',
+    blurb: 'What the court actually spent its time on, and who kept appearing alongside whom.' },
+  { href: 'glossary.html', title: 'Glossary',
+    blurb: 'The Scots, Latin and procedural vocabulary the register takes for granted.' },
+];
+
+function renderExplore(index, glossaryTerms) {
+  const vol = encodeURIComponent(index.id);
+  const items = EXPLORE.filter((c) => c.href !== 'glossary.html' || glossaryTerms);
+  return el('section', { class: 'home-section' },
+    ruleHead('Start anywhere', 'Seven ways into the same eleven years.'),
+    el('div', { class: 'door-grid' },
+      ...items.map((c) => el('a', { class: 'door', href: `${c.href}?vol=${vol}` },
+        el('h3', {}, c.title),
+        el('p', {}, c.blurb),
+        el('span', { class: 'arrow', 'aria-hidden': 'true' }, '→')))));
+}
+
+/* Most readers arrive chasing a surname. Give them the door rather than making
+   them find it: the volume's focus case, the family's own entry in the index,
+   and the one controversy the surname turns on. */
+function renderGenealogy(v, index) {
+  const vol = encodeURIComponent(index.id);
+  const surnameHits = (index.people || []).filter((p) => /m[a]?c\s?c[uo]ll/i.test(p.name));
+  const ardwell = (index.events || []).find((e) => /Ardwell/i.test(e.name));
+  const links = [
+    surnameHits.length
+      ? el('a', { class: 'btn', href: `browse.html?vol=${vol}&kind=person&q=cull` },
+          `Every McCulloch in the volume (${surnameHits.length})`)
+      : null,
+    ardwell
+      ? el('a', { class: 'btn', href: entityHref(index.id, 'event', ardwell.slug) }, cleanEntity(ardwell.name))
+      : null,
+    el('a', { class: 'btn', href: viewerHref(index.id, 'img_0002') }, 'Start at folio 1'),
+  ].filter(Boolean);
+
+  return el('section', { class: 'home-section' },
+    el('div', { class: 'feature' },
+      el('div', { class: 'feature-copy' },
+        el('div', { class: 'eyebrow' }, 'For family historians'),
+        el('h2', {}, 'Chasing a surname through eleven years'),
+        el('p', {},
+          'This volume was read for a reason. Its opening folios turn on ',
+          el('b', {}, (v.focus_case || 'a single family’s case').replace(/\s*\([^)]*\)\s*$/, '')),
+          ' — and the name recurs across the decade that follows, as heritors, elders, witnesses ',
+          'and the accused. Because every mention is consolidated onto one page per person, a ',
+          'surname the clerk spelled six different ways can be followed from first appearance to ',
+          `last without reading all ${index.transcribed_count} openings to find it.`),
+        el('p', {},
+          'The same holds for every family in the record — Adair, Agnew, Kennedy, McDowall, Ross, ',
+          'Gordon, Blair and several hundred more. Search the ',
+          el('a', { href: `browse.html?vol=${vol}&kind=person` }, 'index of people'),
+          ' for the name you are after.'),
+        el('div', { class: 'btn-row' }, ...links))));
+}
+
+function renderMethodTeaser() {
+  const steps = [
+    ['Read', 'Each opening is transcribed diplomatically — original spelling, abbreviations expanded in brackets, doubtful readings marked rather than guessed — then translated into modern English.'],
+    ['Structure', 'Names, places, dates, sums of money and themes are captured page by page, then consolidated across the volume so one person is one page no matter how many ways the clerk spelled them.'],
+    ['Publish', 'The result is this: a cross-linked, cited archive a reader can search, follow and check back against the original manuscript.'],
+  ];
+  return el('section', { class: 'home-section' },
+    ruleHead('How this was made', 'Three passes over the same volume.',
+      'The method in full →', 'method.html'),
+    el('div', { class: 'step-grid' },
+      ...steps.map(([t, d], i) => el('div', { class: 'step' },
+        el('div', { class: 'step-n' }, String(i + 1)),
+        el('h3', {}, t),
+        el('p', {}, d)))));
+}
+
+/* Why the volume was read, what the work produced, and an open door — not a
+   sales page. */
+function renderInvitation() {
+  return el('section', { class: 'home-section' },
+    el('div', { class: 'invite-card' },
+      el('div', { class: 'eyebrow' }, 'About this project'),
+      el('h2', {}, 'Why this volume was read'),
+      el('p', {},
+        'This began as family history — a McCollough/MacCulloch line in the Rhins of Galloway, ',
+        'and a bound register nobody in the family could read. Reading it end to end turned out ',
+        'to be worth doing for its own sake: eleven years of a Galloway community’s life that had ',
+        'never been legible in full.'),
+      el('p', {},
+        'What came out of it is more than this website. Every opening exists as structured, ',
+        'machine-readable data — the diplomatic and modern text folio by folio, its confidence ',
+        'rating, the date of the sitting, and the people, places, sums and subjects named on it — ',
+        'which is what makes the indexes, map, timeline and charts possible. ',
+        el('a', { href: 'method.html' }, 'The method page'), ' sets out what the process produces.'),
+      el('p', {},
+        'If you have something similar — a register, a letter-book, a bundle of deeds, family or ',
+        'estate papers, in secretary hand, Latin, Scots or old German script — I’d be glad to talk ',
+        'about it. I’m interested in doing more of this, at whatever scale.'),
+      el('div', { class: 'btn-row' },
+        el('a', { class: 'btn primary', href: `mailto:${SITE.email}?subject=${encodeURIComponent('Manuscript transcription')}` },
+          SITE.email),
+        el('a', { class: 'btn', href: SITE.companyUrl, target: '_blank', rel: 'noopener' },
+          SITE.company + ' ↗'))));
 }
 
 function renderRights() {
@@ -674,130 +818,198 @@ function pageRow(volId, p) {
       confBadge(p.confidence)));
 }
 
-/* ----------------------------------------------------------- records index */
+/* ------------------------------------------------------------------ browse */
+/* The full index. 662 people would bury the overview, so they live here behind
+   a tab strip and a type-to-filter box. Rows carry the manuscript spelling
+   variants, the folio span and a mention-density strip, so the index reads as
+   evidence rather than a wall of names.
 
-const RECORDS = { volId: null, rows: [], type: 'all', q: '', limit: 60 };
+   Themes are the exception: they are tags applied per opening, not entities
+   with pages of their own, so they render as flat tags and nothing about them
+   looks clickable. */
 
-async function initRecords() {
-  const root = $('#records');
+const BROWSE_TABS = [
+  { kind: 'all', label: 'All', hint:
+    'Every person, place and controversy the transcribed openings name, consolidated across the whole run of minutes.' },
+  { kind: 'event', label: 'Events', hint:
+    'Storylines reconstructed across the volume — each written up and cited to the openings it came from.' },
+  { kind: 'person', label: 'People', hint:
+    'Every person the minutes name. Spelling variants are merged, so one person is one page however the clerk wrote them.' },
+  { kind: 'place', label: 'Places', hint:
+    'Parishes, lands, towns and countries named in the record.' },
+  { kind: 'topic', label: 'Themes', hint:
+    'The subject tags applied to each opening as it was transcribed — the raw vocabulary behind the charts. These are tags rather than pages: follow a person, place or event to read the record itself.' },
+];
+
+const BROWSE = { volId: null, rows: [], topics: [], kind: 'all', q: '', limit: 60 };
+
+async function initBrowse() {
+  const root = $('#browse');
   try {
     const volId = await resolveVolume();
-    RECORDS.volId = volId;
+    BROWSE.volId = volId;
     threadVolume(volId); markNav();
-    RECORDS.type = qs('type') || 'all';
+    // ?kind= selects a tab; ?q= pre-fills the filter, which is how the overview
+    // links straight to a surname.
+    const wanted = qs('kind') || qs('type');
+    BROWSE.kind = BROWSE_TABS.some((t) => t.kind === wanted) ? wanted : 'all';
+    BROWSE.q = qs('q') || '';
     root.replaceChildren(el('div', { class: 'spinner' }, 'Loading the index…'));
-    RECORDS.rows = await loadSearchRows(volId);
-    renderRecords(root);
+    const [rows, index] = await Promise.all([
+      loadSearchRows(volId),
+      getJSON(`data/${volId}/index.json`),
+    ]);
+    BROWSE.rows = rows;
+    BROWSE.topics = index.topics || [];
+    renderBrowse(root, index);
   } catch (err) {
-    root.replaceChildren(errorCard(err, 'the index'));
+    root.replaceChildren(errorCard(err, 'index'));
   }
 }
 
-function recordsFiltered() {
-  const q = RECORDS.q.trim().toLowerCase();
-  let rows = RECORDS.rows;
-  if (RECORDS.type !== 'all') rows = rows.filter((r) => r.kind === RECORDS.type);
+function browseFiltered() {
+  const q = BROWSE.q.trim().toLowerCase();
+  let rows = BROWSE.rows;
+  if (BROWSE.kind !== 'all' && BROWSE.kind !== 'topic') rows = rows.filter((r) => r.kind === BROWSE.kind);
   if (!q) return rows;
   return rows.filter((r) => searchRank(r, q) >= 0)
     .sort((a, b) => searchRank(a, q) - searchRank(b, q) || b.count - a.count);
 }
 
-function renderRecords(root) {
-  const total = RECORDS.rows.length;
-  const filter = el('input', {
-    class: 'rec-filter', type: 'search', value: RECORDS.q,
-    placeholder: 'Filter by name or variant…', 'aria-label': 'Filter records',
-    autocomplete: 'off', spellcheck: 'false',
-  });
-  filter.addEventListener('input', () => {
-    RECORDS.q = filter.value; RECORDS.limit = 60; drawRows();
-  });
+function renderBrowse(root, index) {
+  const counts = { all: BROWSE.rows.length, person: 0, place: 0, event: 0, topic: BROWSE.topics.length };
+  for (const r of BROWSE.rows) counts[r.kind]++;
 
-  const typeBtn = (label, val) => el('button', {
-    class: RECORDS.type === val ? 'active' : '',
-    onclick: () => {
-      RECORDS.type = val; RECORDS.limit = 60;
-      $$('.rec-types button').forEach((b) => b.classList.toggle('active', b.textContent === label));
-      drawRows();
-    },
-  }, label);
-
-  const counts = { person: 0, place: 0, event: 0 };
-  for (const r of RECORDS.rows) counts[r.kind]++;
-
-  const tbody = el('div', {});
+  const body = el('div', {});
   const foot = el('div', { class: 'rec-foot' });
+  const hint = el('p', { class: 'browse-hint' });
 
-  const drawRows = () => {
-    const rows = recordsFiltered();
-    const shown = rows.slice(0, RECORDS.limit);
-    tbody.replaceChildren(...shown.map((r) => el('a', {
-      class: 'rec-row', href: entityHref(RECORDS.volId, r.kind, r.slug),
+  const filter = el('input', {
+    class: 'rec-filter', type: 'search', value: BROWSE.q,
+    'aria-label': 'Filter the index', autocomplete: 'off', spellcheck: 'false',
+  });
+  filter.addEventListener('input', () => { BROWSE.q = filter.value; BROWSE.limit = 60; draw(); });
+
+  const tabs = el('div', { class: 'tabstrip', role: 'tablist' });
+  const drawTabs = () => tabs.replaceChildren(...BROWSE_TABS.map((t) => el('button', {
+    class: 'tab' + (t.kind === BROWSE.kind ? ' active' : ''),
+    role: 'tab', 'aria-selected': t.kind === BROWSE.kind ? 'true' : 'false',
+    onclick: () => {
+      BROWSE.kind = t.kind; BROWSE.limit = 60;
+      history.replaceState(null, '',
+        `browse.html?vol=${encodeURIComponent(BROWSE.volId)}&kind=${t.kind}`
+        + (BROWSE.q ? `&q=${encodeURIComponent(BROWSE.q)}` : ''));
+      drawTabs(); draw();
     },
-      el('span', {},
-        el('span', { class: 'nm' }, r.name),
-        r.variants.length ? el('span', { class: 'var' }, r.variants.slice(0, 3).join(' · ')) : null),
-      el('span', { class: 'kind' }, KIND_SHORT[r.kind]),
-      el('span', { class: 'span' }, r.span || ''),
-      denStrip(r.den, r.kind === 'place' ? 'alt' : null) || el('span', { class: 'den' }),
-      el('span', { class: 'ct' }, r.count))));
-    if (!shown.length) {
-      tbody.replaceChildren(el('p', { class: 'empty', style: 'padding:34px 8px' },
-        `Nothing matches “${RECORDS.q.trim()}”.`));
-    }
-    foot.replaceChildren(
-      el('span', {}, `Showing ${shown.length} of ${rows.length} record${rows.length === 1 ? '' : 's'}`),
-      el('span', { class: 'spacer' }),
-      rows.length > shown.length
-        ? el('button', { class: 'more', style: 'color:var(--accent);font-size:var(--t-sm)',
-            onclick: () => { RECORDS.limit += 120; drawRows(); } },
-            `Show ${Math.min(120, rows.length - shown.length)} more →`)
-        : el('span', { class: 'sorted' }, RECORDS.q ? 'Sorted by relevance' : 'Sorted by mention count'));
-  };
+  }, t.label, el('span', { class: 'tab-n' }, String(counts[t.kind])))));
 
-  root.replaceChildren(
-    el('div', { class: 'page-head' },
-      el('div', { class: 'rec-head' },
-        el('div', {},
-          el('div', { class: 'eyebrow' }, 'Reference'),
-          el('h1', {}, 'Index of persons, places and events'),
-          el('p', { class: 'lede' },
-            `${total} records with the spelling variants as they appear in the manuscript. `,
-            'The filter matches variants too, so ',
-            el('em', {}, 'M’Kie'), ' finds ', el('em', {}, 'Mackie'), ' and ', el('em', {}, 'McKye'), '.')),
-        el('div', {},
-          filter,
-          el('div', { class: 'rec-types' },
-            typeBtn(`All ${total}`, 'all'),
-            typeBtn(`People ${counts.person}`, 'person'),
-            typeBtn(`Places ${counts.place}`, 'place'),
-            typeBtn(`Events ${counts.event}`, 'event'))))),
-    el('div', { class: 'page-body' },
+  const draw = () => {
+    const tab = BROWSE_TABS.find((t) => t.kind === BROWSE.kind);
+    hint.textContent = tab.hint;
+    filter.placeholder = BROWSE.kind === 'topic'
+      ? `Filter ${counts.topic} themes…`
+      : 'Filter by name or variant…';
+
+    // Themes: flat tags, no rows, no links.
+    if (BROWSE.kind === 'topic') {
+      const q = BROWSE.q.trim().toLowerCase();
+      const hits = BROWSE.topics.filter((t) => !q || cleanEntity(t.name).toLowerCase().includes(q));
+      body.replaceChildren(
+        hits.length
+          ? el('div', { class: 'chips', style: 'padding-top:18px' },
+              ...hits.map((t) => el('span', { class: 'chip tag' },
+                cleanEntity(t.name), el('span', { class: 'n' }, t.count))))
+          : el('p', { class: 'empty', style: 'padding:34px 8px' }, `Nothing matches “${BROWSE.q.trim()}”.`));
+      foot.replaceChildren(
+        el('span', {}, `${hits.length} theme${hits.length === 1 ? '' : 's'}`),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'sorted' }, 'Tags, not pages — follow a person, place or event instead'));
+      return;
+    }
+
+    const rows = browseFiltered();
+    const shown = rows.slice(0, BROWSE.limit);
+    body.replaceChildren(
       el('div', { class: 'rec-cols' },
         el('span', {}, 'Name & variants'),
         el('span', { class: 'c-kind' }, 'Kind'),
         el('span', { class: 'c-span' }, 'Folio span'),
         el('span', { class: 'c-den' }, 'Mentions across the volume'),
         el('span', { class: 'r' }, 'Count')),
-      tbody, foot),
+      ...(shown.length
+        ? shown.map((r) => el('a', { class: 'rec-row', href: entityHref(BROWSE.volId, r.kind, r.slug) },
+            el('span', {},
+              el('span', { class: 'nm' }, r.name),
+              r.variants.length ? el('span', { class: 'var' }, r.variants.slice(0, 3).join(' · ')) : null),
+            el('span', { class: 'kind' }, KIND_SHORT[r.kind]),
+            el('span', { class: 'span' }, r.span || ''),
+            denStrip(r.den, r.kind === 'place' ? 'alt' : null) || el('span', { class: 'den' }),
+            el('span', { class: 'ct' }, r.count)))
+        : [el('p', { class: 'empty', style: 'padding:34px 8px' }, `Nothing matches “${BROWSE.q.trim()}”.`)]));
+
+    foot.replaceChildren(
+      el('span', {}, `Showing ${shown.length} of ${rows.length} record${rows.length === 1 ? '' : 's'}`),
+      el('span', { class: 'spacer' }),
+      rows.length > shown.length
+        ? el('button', { class: 'show-more', onclick: () => { BROWSE.limit += 120; draw(); } },
+            `Show ${Math.min(120, rows.length - shown.length)} more →`)
+        : el('span', { class: 'sorted' }, BROWSE.q ? 'Sorted by relevance' : 'Sorted by mention count'));
+  };
+
+  root.replaceChildren(
+    el('div', { class: 'page-head' },
+      el('div', { class: 'rec-head' },
+        el('div', {},
+          el('div', { class: 'eyebrow' }, 'Index'),
+          el('h1', {}, 'Everyone and everything in the volume'),
+          el('p', { class: 'lede' },
+            `Every name, place, theme and controversy the ${index.transcribed_count} transcribed `,
+            'openings contain. The filter matches manuscript spellings too, so ',
+            el('em', {}, 'M’Kie'), ' finds ', el('em', {}, 'Mackie'), '.')),
+        el('div', {}, filter))),
+    el('div', { class: 'page-body' }, tabs, hint, body, foot),
     renderFooter());
 
-  drawRows();
+  drawTabs();
+  draw();
 }
+
 
 /* ------------------------------------------------------------------ viewer */
 
-const VIEWER = { volId: null, index: null, order: [], pos: 0, mode: 'both', names: null };
+const VIEWER = { volId: null, index: null, order: [], pos: 0, mode: 'both', lookup: null };
+
+/* Page front matter records a name as the clerk wrote it; the builder merges
+   spellings onto one canonical entity. Normalise both ends the same way — drop
+   editorial brackets, fold to letters and digits — so the two meet. */
+function entityKey(name) {
+  return cleanEntity(name).toLowerCase()
+    .replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/* Built from index.json, which the viewer has already fetched — no extra
+   round trip just to link the names on a page. */
+function entityLookup(index) {
+  const m = new Map();
+  for (const [kind, arr] of [['person', index.people], ['place', index.places], ['event', index.events]]) {
+    for (const e of arr || []) {
+      const k = entityKey(e.name);
+      if (k && !m.has(k)) m.set(k, { kind, slug: e.slug, count: e.count });
+    }
+  }
+  return m;
+}
 
 async function initViewer() {
   const root = $('#viewer');
   try {
     const volId = await resolveVolume();
-    if (!volId) { root.replaceChildren(errorCard(new Error('no volume'), 'the viewer')); return; }
+    if (!volId) { root.replaceChildren(errorCard(null, 'viewer')); return; }
     const index = await getJSON(`data/${volId}/index.json`);
     VIEWER.volId = volId;
     VIEWER.index = index;
     VIEWER.order = index.pages.slice().sort((a, b) => (a.image_number || 0) - (b.image_number || 0));
+    VIEWER.lookup = entityLookup(index);
     threadVolume(volId); markNav();
     if (!VIEWER.order.length) {
       root.replaceChildren(el('div', { class: 'callout' }, 'This volume has no transcribed pages yet.'));
@@ -808,20 +1020,8 @@ async function initViewer() {
     VIEWER.pos = at >= 0 ? at : 0;
     document.addEventListener('keydown', onKey);
     await loadCurrent();
-    // Name → entity resolution for the "mentioned here" list. Lazy: the page
-    // is already readable before this lands.
-    loadSearchRows(volId).then((rows) => {
-      const map = new Map();
-      for (const r of rows) {
-        map.set(r.name.toLowerCase(), r);
-        for (const v of r.variants) map.set(v.toLowerCase(), r);
-      }
-      VIEWER.names = map;
-      const holder = $('#page-mentions');
-      if (holder) holder.replaceWith(renderPageMentions(currentPage));
-    }).catch(() => {});
   } catch (err) {
-    root.replaceChildren(errorCard(err, 'the viewer'));
+    root.replaceChildren(errorCard(err, 'viewer'));
   }
 }
 
@@ -1006,8 +1206,10 @@ function renderTextPane(page) {
     el('div', { class: 'block-label' },
       el('span', {}, showDip ? 'Diplomatic transcription' : 'Modernised reading'),
       el('span', { class: 'spacer' }),
-      el('span', { class: 'n' }, [statusBadge(page.status), confBadge(page.confidence)]
-        .filter(Boolean).map((b) => b.textContent).join(' · '))),
+      // Per-folio reading confidence is a feature of the work, so it is stated.
+      // The internal draft/review workflow status is not the reader's business.
+      el('span', { class: 'n' }, confSummary(page.confidence)
+        ? `Reading confidence: ${confSummary(page.confidence)}` : '')),
     showDip ? apparatusKey() : null,
     ...blocks,
     renderPageMentions(page),
@@ -1026,42 +1228,38 @@ function apparatusKey() {
 }
 
 function renderPageMentions(page) {
+  const lookup = VIEWER.lookup || new Map();
   const rows = [];
   const add = (kind, items) => {
     for (const raw of items || []) {
       const name = cleanEntity(raw);
-      const hit = VIEWER.names ? VIEWER.names.get(name.toLowerCase()) : null;
-      const attrs = { class: 'mention-row' };
+      const hit = lookup.get(entityKey(name));
       const kids = [
         el('span', { class: 'kind' }, KIND_SHORT[kind]),
         el('span', { class: 'nm' }, name),
       ];
       rows.push(hit
-        ? el('a', { ...attrs, href: entityHref(VIEWER.volId, hit.kind, hit.slug) }, ...kids,
+        ? el('a', { class: 'mention-row', href: entityHref(VIEWER.volId, hit.kind, hit.slug) }, ...kids,
             el('span', { class: 'note' }, `${hit.count} opening${hit.count === 1 ? '' : 's'} in all`))
-        : el('div', attrs, ...kids));
+        : el('div', { class: 'mention-row' }, ...kids));
     }
   };
   add('person', page.people);
   add('place', page.places);
-  for (const e of page.events || []) {
-    const hit = VIEWER.names ? VIEWER.names.get(cleanEntity(e).toLowerCase()) : null;
-    const kids = [el('span', { class: 'kind' }, 'Event'), el('span', { class: 'nm' }, cleanEntity(e))];
-    rows.push(hit
-      ? el('a', { class: 'mention-row', href: entityHref(VIEWER.volId, 'event', hit.slug) }, ...kids)
-      : el('div', { class: 'mention-row' }, ...kids));
-  }
+  add('event', page.events);
 
   const wrap = el('div', { class: 'ent-block', id: 'page-mentions', style: 'margin-top:38px' },
     blockLabel('Mentioned on this opening'));
   if (!rows.length) wrap.append(el('p', { class: 'empty' }, 'No entities recorded for this opening.'));
   else wrap.append(...rows);
 
+  // Themes are tags applied per opening, not entities with pages — render them
+  // flat so nothing looks clickable that isn't.
   if ((page.topics || []).length) {
     wrap.append(el('div', { style: 'margin-top:22px' },
-      el('div', { class: 'eyebrow faint', style: 'margin-bottom:8px' }, 'Topics'),
+      el('div', { class: 'eyebrow faint', style: 'margin-bottom:10px' }, 'Themes'),
       el('div', { class: 'chips' },
-        ...page.topics.map((t) => el('span', { class: 'chip' }, cleanEntity(t))))));
+        ...page.topics.map((t) => el('span', { class: 'chip tag' }, cleanEntity(t))))));
   }
   return wrap;
 }
@@ -1224,7 +1422,7 @@ function renderEntity(volId, e, index) {
   return el('div', {},
     el('div', { class: 'page-body', style: 'padding-top:40px' },
     el('div', { class: 'crumbs' },
-      el('a', { href: `records.html?vol=${encodeURIComponent(volId)}&type=${e.kind}` }, 'Index'),
+      el('a', { href: `browse.html?vol=${encodeURIComponent(volId)}&kind=${e.kind}` }, 'Index'),
       el('span', { class: 'sep' }, '/'),
       el('span', {}, KIND_LABEL[e.kind] || 'Records'),
       el('span', { class: 'sep' }, '/'),
@@ -1242,7 +1440,7 @@ function renderEntity(volId, e, index) {
           ? el('div', { class: 'aside-block' },
               el('div', { class: 'lbl' }, 'Recurring topics'),
               el('div', { class: 'chips', style: 'margin-top:10px' },
-                ...topics.map((t) => el('span', { class: 'chip' },
+                ...topics.map((t) => el('span', { class: 'chip tag' },
                   cleanEntity(t.name), el('span', { class: 'n' }, t.count)))))
           : null,
         el('p', { class: 'caveat' },
@@ -1791,11 +1989,17 @@ document.addEventListener('DOMContentLoaded', () => {
   if ($('#home')) initHome();
   else if ($('#viewer')) initViewer();
   else if ($('#entity')) initEntity();
-  else if ($('#records')) initRecords();
+  else if ($('#browse')) initBrowse();
   else if ($('#glossary')) initGlossary();
   else if ($('#contents')) initContents();
   else if ($('#map')) initMap();
   else if ($('#timeline')) initTimeline();
   else if ($('#charts')) initCharts();
-  else { resolveVolume().then(threadVolume).then(markNav).catch(() => {}); }
+  else {
+    // Static pages (method, 404) have no renderer of their own, but they still
+    // want the volume threaded through the nav and the one shared footer.
+    resolveVolume().then((volId) => { threadVolume(volId); markNav(); }).catch(() => {});
+    const main = $('main');
+    if (main && !$('.footer', main)) main.append(renderFooter());
+  }
 });

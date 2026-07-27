@@ -390,11 +390,17 @@ main { display: block; }
   padding: 22px var(--pad) 60px;
   border-top: 1px solid var(--rule);
   color: var(--ink3); font-size: var(--t-sm);
-  display: flex; gap: 20px; flex-wrap: wrap; align-items: baseline;
 }
 .footer a { color: var(--ink2); }
 .footer a:hover { color: var(--accent); }
-.footer .spacer { flex: 1; }
+.footer-main {
+  display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline;
+  color: var(--ink2); margin-bottom: 10px;
+}
+.footer-main b { color: var(--ink); font-weight: 500; }
+.footer-sep { color: var(--ink3); }
+.footer-fine { font-size: var(--t-xs); line-height: 1.6; max-width: 86ch; }
+.ref-inline { font-family: var(--mono); font-size: .92em; }
 
 /* ---- Home --------------------------------------------------------------- */
 
@@ -477,6 +483,66 @@ main { display: block; }
   font-family: var(--mono); letter-spacing: .04em;
 }
 
+/* Seven doors into the volume, on the same hairline grid as the event cards. */
+.door-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--rule); border: 1px solid var(--rule);
+}
+.door {
+  background: var(--bg); padding: 20px 20px 18px;
+  display: flex; flex-direction: column; gap: 8px;
+  transition: background .14s;
+}
+.door:hover { background: var(--paper); }
+.door h3 {
+  font-family: var(--display); font-weight: 500; font-size: 18px;
+  margin: 0; color: var(--ink); line-height: 1.25;
+}
+.door p { font-size: var(--t-sm); line-height: 1.5; color: var(--ink2); margin: 0; }
+.door .arrow { color: var(--ink3); font-size: var(--t-sm); margin-top: auto; transition: color .14s, transform .14s; }
+.door:hover .arrow { color: var(--accent); transform: translateX(3px); }
+
+/* Feature block — the family-historian entry point. A left gold rule rather
+   than a filled card, so it reads as an aside in the same voice as everything
+   else. */
+.feature { border-left: 2px solid var(--gold); padding-left: 28px; }
+.feature-copy { max-width: 74ch; }
+.feature h2 {
+  font-family: var(--display); font-weight: 400; font-size: var(--t-h2);
+  margin: 10px 0 14px; letter-spacing: -.01em; line-height: 1.15;
+}
+.feature p {
+  font-family: var(--serif); font-size: 17.5px; line-height: 1.6;
+  color: var(--ink2); margin: 0 0 14px;
+}
+.feature p b { color: var(--ink); font-weight: 500; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+
+/* Three numbered passes over the volume. */
+.step-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule);
+  border: 1px solid var(--rule); }
+.step { background: var(--bg); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+.step-n {
+  font-family: var(--display); font-size: 30px; line-height: 1; color: var(--gold);
+}
+.step h3 { font-family: var(--display); font-weight: 500; font-size: var(--t-h4); margin: 0; }
+.step p { font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--ink2); margin: 0; }
+
+/* Commission block. The one place the site speaks in the first person. */
+.invite-card {
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+  padding: 30px 0 32px;
+}
+.invite-card h2 {
+  font-family: var(--display); font-weight: 400; font-size: var(--t-h2);
+  margin: 10px 0 16px; letter-spacing: -.01em;
+}
+.invite-card p {
+  font-family: var(--serif); font-size: 17.5px; line-height: 1.62;
+  color: var(--ink2); margin: 0 0 14px; max-width: 74ch;
+}
+
 .two-col {
   max-width: var(--maxw); margin: 0 auto;
   padding: 52px var(--pad) 12px;
@@ -510,11 +576,14 @@ main { display: block; }
 @media (max-width: 1000px) {
   .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 36px; }
   .hero-figure { order: -1; }
-  .event-grid { grid-template-columns: repeat(2, 1fr); }
+  .event-grid, .door-grid { grid-template-columns: repeat(2, 1fr); }
+  .step-grid { grid-template-columns: 1fr; }
   .two-col { grid-template-columns: 1fr; gap: 40px; }
 }
 @media (max-width: 640px) {
-  .event-grid { grid-template-columns: 1fr; }
+  .event-grid, .door-grid { grid-template-columns: 1fr; }
+  .feature { padding-left: 18px; }
+  .btn-row .btn { flex: 1 1 100%; justify-content: center; }
   .stats { grid-template-columns: repeat(2, 1fr); gap: 16px 0; }
   .stats .stat:nth-child(3) { border-left: 0; padding-left: 0; }
   .rights-inner { grid-template-columns: 1fr; gap: 14px; }
@@ -705,6 +774,32 @@ details.notes-details[open] > summary::after { content: "–"; }
 }
 .rec-types button:hover { border-color: var(--ink3); color: var(--ink); }
 .rec-types button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* Tab strip — sits on the same strong rule as every other section boundary. */
+.tabstrip {
+  display: flex; gap: 24px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule-strong);
+  margin-top: 26px;
+}
+.tab {
+  display: inline-flex; align-items: baseline; gap: 7px;
+  padding: 0 0 10px; margin-bottom: -1px;
+  font-size: var(--t-ui); color: var(--ink2);
+  border-bottom: 2px solid transparent;
+  transition: color .14s, border-color .14s;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+.tab-n { font-family: var(--mono); font-size: var(--t-lbl); color: var(--ink3); }
+.tab.active .tab-n { color: var(--accent); }
+
+.browse-hint {
+  font-family: var(--serif); font-size: 16px; line-height: 1.55;
+  color: var(--ink2); margin: 16px 0 4px; max-width: 78ch;
+}
+
+.show-more { font-size: var(--t-sm); color: var(--accent); }
+.show-more:hover { color: var(--ink); }
 
 .rec-cols, .rec-row {
   display: grid; grid-template-columns: 1fr 110px 150px 200px 70px; gap: 18px;
@@ -994,6 +1089,14 @@ a.chip:hover .n { color: var(--accent); }
 .chip.event { border-color: color-mix(in srgb, var(--gold) 50%, var(--rule)); }
 a.chip.event:hover { border-color: var(--gold); color: var(--gold); }
 
+/* Themes are tags applied per opening, not entities with pages. A dashed
+   border and no hover state, so nothing looks clickable that isn't. */
+.chip.tag {
+  border-style: dashed; border-color: var(--rule);
+  color: var(--ink3); background: none; cursor: default;
+}
+.chip.tag .n { color: var(--ink3); }
+
 /* ---- Cards / callouts (shared with data pages) ------------------------- */
 
 .card { border: 1px solid var(--rule); border-radius: var(--r); padding: 20px 22px; }
@@ -1003,6 +1106,58 @@ a.chip.event:hover { border-color: var(--gold); color: var(--gold); }
   font-size: var(--t-sm); color: var(--ink2); line-height: 1.6;
 }
 .callout b { color: var(--ink); font-weight: 500; }
+.err-detail {
+  font-family: var(--mono); font-size: var(--t-mi); color: var(--ink3);
+  margin-top: 8px; word-break: break-word;
+}
+
+/* ---- Long-form document (method) --------------------------------------- */
+/* A single reading column, set in the reading serif at the same measure as an
+   entity narrative — this is prose to be read, not an interface. */
+
+.doc {
+  max-width: 760px; margin: 0 auto;
+  padding: 46px var(--pad) 40px;
+}
+.doc-head { margin-bottom: 40px; }
+.doc-head h1 {
+  font-family: var(--display); font-weight: 400; font-size: var(--t-h1);
+  line-height: 1.04; margin: 14px 0; letter-spacing: -.02em;
+}
+.doc-head .lede {
+  font-family: var(--serif); font-size: 19px; line-height: 1.58;
+  color: var(--ink2); margin: 0; text-wrap: pretty;
+}
+.doc h2 {
+  font-family: var(--display); font-weight: 400; font-size: var(--t-h3);
+  margin: 44px 0 14px; letter-spacing: -.01em;
+  border-bottom: 1px solid var(--rule-strong); padding-bottom: 10px;
+}
+.doc h3 {
+  font-family: var(--display); font-weight: 500; font-size: var(--t-h4);
+  margin: 28px 0 8px;
+}
+.doc p, .doc li {
+  font-family: var(--serif); font-size: 18px; line-height: 1.66;
+  color: var(--ink); text-wrap: pretty;
+}
+.doc p { margin: 0 0 18px; }
+.doc ul, .doc ol { margin: 0 0 18px; padding-left: 24px; }
+.doc li { margin: 0 0 10px; }
+.doc b { font-weight: 500; }
+.doc i, .doc em { font-style: italic; }
+.doc a { border-bottom: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); }
+.doc a:hover { border-bottom-color: var(--accent); }
+.doc code {
+  font-family: var(--mono); font-size: .84em;
+  background: var(--paper2); padding: 1px 5px; border-radius: 2px;
+}
+.doc .badge { font-size: var(--t-mi); letter-spacing: .1em; }
+.doc .invite { margin-top: 52px; }
+.doc .invite-card h2 { border-bottom: 0; padding-bottom: 0; margin-top: 0; }
+@media (max-width: 640px) {
+  .doc p, .doc li { font-size: 17px; }
+}
 
 .section { margin-top: 44px; }
 .section > h2 {

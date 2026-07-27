@@ -1,12 +1,14 @@
 # virtual-volume-parsing
 
 Batch-process historical Scottish church-court records (ScotlandsPeople "Virtual Volumes") into
-accurate transcriptions/translations and a cross-linked, **private** wiki of the people, places,
-and events they describe — with each original page image shown side-by-side with its transcription
-for human review.
+accurate transcriptions/translations and a cross-linked, cited archive of the people, places,
+and events they describe — with each original page image shown side-by-side with its transcription.
 
-First volume: **Stranraer Presbytery, Minutes (1641–1652), CH2/341/1** (257 two-page images).
-Motivation: McCollough/MacCulloch family genealogy (Rhins of Galloway).
+First volume: **Stranraer Presbytery, Minutes (1641–1652), CH2/341/1** (257 two-page images) —
+transcribed in full and published at
+**[pulchritude022.github.io/virtual-volume-parsing](https://pulchritude022.github.io/virtual-volume-parsing/)**,
+where it doubles as a public worked example of the service. Motivation: McCollough/MacCulloch
+family genealogy (Rhins of Galloway).
 
 See **[PLAN.md](PLAN.md)** for the staged roadmap and **[reference/scottish-secretary-hand.md](reference/scottish-secretary-hand.md)**
 for the palaeography guide used to prime transcription.
@@ -57,23 +59,31 @@ python -m http.server 8791 --directory docs  # then open http://127.0.0.1:8791
 `config/volumes.yaml` into JSON under `docs/data/`, which a dependency-free static
 site renders:
 
-- **`docs/index.html`** — overview: the volume at a glance on a licensed opening, the sixteen
-  named events as cards, and the most-mentioned people and places.
+- **`docs/index.html`** — the landing page: the volume at a glance on a licensed opening,
+  headline counts, an entry point for family historians, the sixteen reconstructed events,
+  the most-mentioned people and places, and the commission block.
 - **`docs/viewer.html`** — the side-by-side reader: manuscript image ⟷ diplomatic
   transcription ⟷ modern-English translation, per folio, with the editorial apparatus keyed
-  and every entity on the page linked. Toggle Diplomatic / Modernised / Both; `←`/`→` page
-  through the volume.
-- **`docs/records.html`** — the filterable index of every person, place and event, with the
-  manuscript spelling variants, folio span and a mention-density strip per row.
-- **`docs/entity.html`** — one record: narrative, mention density, kinship, evidence trail,
-  and who it appears alongside.
-- **`docs/contents.html` / `glossary.html` / `map.html` / `timeline.html` / `charts.html`** —
-  the year-grouped contents, the glossary, and the three data views.
+  and every person and place linked through to its entity page. Toggle Diplomatic /
+  Modernised / Both; `←`/`→` page through the volume.
+- **`docs/contents.html`** — every transcribed opening, grouped by year.
+- **`docs/browse.html`** — the full index of every person, place and event, with the manuscript
+  spelling variants, folio span and a mention-density strip per row. `?type=` selects a tab and
+  `?q=` pre-fills the filter, which is how the overview links straight to a surname.
+- **`docs/entity.html`** — one consolidated record: narrative, mention density, kin ties,
+  a cited evidence trail, and who it appears alongside.
+- **`docs/method.html`** — static page: editorial conventions, the confidence scale, and a
+  plain statement of what was done by machine and what by hand. No data dependency.
+- **`docs/map.html` / `timeline.html` / `charts.html` / `glossary.html`** — the derived views.
 
 Press <kbd>/</kbd> on any page to search; it matches spelling variants, so *barneill* finds
 *James Ross of Balneil*. The header's theme toggle overrides `prefers-color-scheme` and
 persists. Fonts are self-hosted under `docs/assets/fonts/` — **the site makes no external
 requests** and works offline.
+
+Page chrome (header + nav) is duplicated across the HTML shells by hand; the footer is rendered
+once by `renderFooter()` in `app.js` and mounted on every page by the dispatcher, so the byline
+and rights line cannot drift between pages.
 
 The generated JSON (`docs/data/`) is **not committed** — it is `.gitignore`d and rebuilt by
 CI on deploy, so the transcription markdown is the single source of truth. Run `build_site.py`

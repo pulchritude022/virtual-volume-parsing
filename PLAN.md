@@ -108,6 +108,19 @@ three other directions that were considered.
 - Accessibility: WCAG AA contrast in both themes, visible focus rings, `prefers-reduced-motion`
   respected, keyboard-operable viewer and palette. Verified at 375px and 1440px.
 
+**Merged with the outward-facing showcase pass (2026-07-27).** That work landed on `main` against
+the old stylesheet; its *content* was carried across onto the new system rather than its markup:
+the seven-door explore grid, the family-historian entry point, the three-pass method teaser, the
+commission block, `method.html`, the byline/contact/rights footer (rendered once and mounted on
+every page, static ones included), and reader-facing load errors in place of build instructions.
+Three fixes from that pass were adopted outright: themes now render as flat dashed tags wherever
+they appear, since they are per-opening tags and not entities with pages; the internal
+`draft-needs-review` badge is gone while per-folio reading confidence stays; and page entities
+resolve through a lookup built from `index.json`, which the viewer has already fetched — so the
+viewer links every name on an opening with **no extra request**. `records.html` was folded into
+`browse.html` (the name `main` links to) and gained that pass's tab strip, `?kind=` and `?q=`
+parameters, and a Themes tab.
+
 **One additive change to `scripts/build_site.py`** was needed and is intentional: `_summ()` now
 also emits `variants`, `span`, `years`, `den` (a 24-bucket mention histogram) and `blurb` (the
 first sentence of the wiki narrative) for each entity summary. All five are derived from data

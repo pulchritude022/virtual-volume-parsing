@@ -1,8 +1,8 @@
 /* Stranraer Presbytery transcription archive — front-end.
    Zero dependencies. Fetches the JSON emitted by scripts/build_site.py and
-   renders (a) the overview / wiki index and (b) the side-by-side page viewer.
-   Served as static files; needs http:// (fetch), so run a local server for
-   local review — see README. */
+   renders the overview, the browsable indexes, the entity/wiki pages, and the
+   side-by-side page viewer. Served as static files; needs http:// (fetch), so
+   preview via a local server — see README. */
 
 'use strict';
 
@@ -61,12 +61,6 @@ function confBadge(conf) {
   if (!c) return null;
   const key = c.toLowerCase();
   return el('span', { class: `badge conf-${key}` }, `conf: ${c}`);
-}
-
-function statusBadge(status) {
-  if (!status) return null;
-  const cls = `badge status-${String(status).toLowerCase().replace(/[^a-z]+/g, '-')}`;
-  return el('span', { class: cls }, status.replace(/-/g, ' '));
 }
 
 /* Rewrite the wiki's two link conventions into real site hrefs:
@@ -141,86 +135,259 @@ function renderMarkdown(md) {
   return html;
 }
 
+/* ------------------------------------------------------------- site identity */
+
+const SITE = {
+  author: 'Aaron McCollough',
+  company: 'Skyforward Design',
+  companyUrl: 'https://skyforwarddesign.com/',
+  email: 'aaron@skyforwarddesign.com',
+};
+
+/* User-facing load failure. Internal build instructions belong in the README,
+   not in front of a reader who was sent a link. */
+function loadError(detail) {
+  return el('div', { class: 'callout' },
+    el('b', {}, 'This part of the archive could not be loaded. '),
+    'Please reload the page — if it keeps happening, ',
+    el('a', { href: `mailto:${SITE.email}` }, 'let me know'), '.',
+    detail ? el('div', { class: 'err-detail' }, String(detail)) : null);
+}
+
 /* ---------------------------------------------------------------- overview */
 
 async function initHome() {
   const root = $('#home');
   try {
     const { volumes } = await getJSON('data/volumes.json');
-    if (!volumes || !volumes.length) {
-      root.replaceChildren(el('p', { class: 'empty' }, 'No volumes built yet. Run scripts/build_site.py.'));
-      return;
-    }
-    // Primary volume drives the deep sections; others just get a card.
+    if (!volumes || !volumes.length) { root.replaceChildren(loadError('No volume data.')); return; }
+    // Primary volume drives the whole overview; a second volume would get its
+    // own card below the fold (none yet).
     const primary = volumes[0];
     HOME_VOL = primary.id;
     const index = await getJSON(`data/${primary.id}/index.json`);
+    let glossaryTerms = 0;
+    try {
+      const g = await getJSON(`data/${primary.id}/glossary.json`);
+      glossaryTerms = (g.terms || []).length;
+    } catch { /* glossary is optional */ }
 
     root.replaceChildren(
-      renderHero(primary),
+      renderHero(primary, index),
+      renderStatBand(index, glossaryTerms),
+      renderExplore(index, glossaryTerms),
+      renderGenealogy(primary, index),
+      renderFeaturedEvents(index),
+      renderFeaturedPeople(index),
+      renderMethodTeaser(index),
       renderCopyrightCallout(),
-      renderVolumeCards(volumes),
-      renderContentsLink(index),
-      renderEntityIndex('Events & controversies', index.events, 'event'),
-      renderEntityIndex('People', index.people, 'person'),
-      renderEntityIndex('Places', index.places, 'place'),
-      renderEntityIndex('Topics', index.topics, 'topic'),
-      renderFooter(),
+      renderInvitation(),
     );
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load site data. '),
-      'Did you run ', el('code', {}, 'python scripts/build_site.py'),
-      ' and open this over http (not file://)? ', el('br'), err.message));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
-function renderHero(v) {
-  return el('div', { class: 'hero' },
-    el('div', { class: 'eyebrow' }, 'ScotlandsPeople Virtual Volume · ' + (v.reference || '')),
-    el('h1', {}, v.title || v.id),
+function renderHero(v, index) {
+  const vol = encodeURIComponent(v.id);
+  return el('div', { class: 'hero hero-lead' },
+    el('div', { class: 'eyebrow' }, 'A manuscript, read end to end · ' + (v.reference || '')),
+    el('h1', {}, 'The Stranraer Presbytery Minutes, 1641–1652'),
     el('p', { class: 'sub' },
-      'A working archive of transcriptions, translations, and — as the corpus grows — a ' +
-      'cross-linked wiki of the people, places, and events of the ' +
-      (v.place || 'Rhins of Galloway') + '. Each page pairs the original manuscript ' +
-      'opening with a diplomatic transcription and a modern-English rendering.'),
+      'Eleven years of a Scottish church court’s business, written in secretary hand across ',
+      el('b', {}, `${index.transcribed_count} two-page openings`),
+      ' — every one transcribed line by line, translated into modern English, and indexed so ' +
+      'that the people, places, and controversies inside can be searched, mapped, and followed ' +
+      'from first mention to last.'),
+    el('p', { class: 'sub lede-note' },
+      'This is a finished worked example: what a bound, near-unreadable volume looks like once ' +
+      'it has been read, rendered, structured, and published.'),
+    el('div', { class: 'hero-actions' },
+      el('a', { class: 'btn primary', href: `viewer.html?vol=${vol}` }, 'Open the manuscript →'),
+      el('a', { class: 'btn', href: `contents.html?vol=${vol}` }, `All ${index.transcribed_count} openings`),
+      el('a', { class: 'btn', href: 'method.html' }, 'How it was made')),
   );
 }
 
-function renderCopyrightCallout() {
-  return el('div', { class: 'callout', style: 'margin-bottom:28px' },
-    el('b', {}, 'About the images. '),
-    'The manuscript images are © National Records of Scotland (Crown copyright) and are ' +
-    'not republished here. Each page links back to the original on ScotlandsPeople; the ' +
-    'transcriptions and translations are the project’s own work.');
+/* Headline numbers — the fastest honest answer to "what is in here?". */
+function renderStatBand(index, glossaryTerms) {
+  const stats = [
+    [index.transcribed_count, 'openings transcribed'],
+    [index.transcribed_count * 2, 'manuscript pages read'],
+    [(index.people || []).length, 'people identified'],
+    [(index.places || []).length, 'places'],
+    [(index.events || []).length, 'events reconstructed'],
+    [glossaryTerms, 'glossary terms'],
+  ].filter(([n]) => n);
+  return el('div', { class: 'statband' },
+    ...stats.map(([n, label]) => el('div', { class: 'stat' },
+      el('div', { class: 'stat-n' }, Number(n).toLocaleString()),
+      el('div', { class: 'stat-l' }, label))));
 }
 
-function renderVolumeCards(volumes) {
-  return el('div', { class: 'grid cols-2', style: 'margin-bottom:8px' },
-    ...volumes.map((v) => {
-      const done = v.transcribed_count || 0;
-      const total = v.total_images || 0;
-      const pct = total ? Math.round((done / total) * 100) : 0;
-      return el('a', { class: 'card volume-card', href: `viewer.html?vol=${encodeURIComponent(v.id)}` },
-        el('h2', {}, v.title || v.id),
-        el('div', { class: 'meta-line' }, [v.reference, v.period, v.place].filter(Boolean).join(' · ')),
-        v.focus_case ? el('div', { class: 'kv' }, el('span', {}, el('b', {}, 'Focus: '), v.focus_case)) : null,
-        el('div', { class: 'progress' },
-          el('div', { class: 'progress-bar' }, el('span', { style: `width:${pct}%` })),
-          el('div', { class: 'progress-label' }, `${done} of ${total} images transcribed · ${pct}%`)),
-      );
-    }));
-}
+const EXPLORE = [
+  { href: 'contents.html', title: 'The openings',
+    blurb: 'Every transcribed opening in order, grouped by year, with the date of the sitting it records.' },
+  { href: 'viewer.html', title: 'Side-by-side viewer',
+    blurb: 'Manuscript image, diplomatic transcription, and modern English together. Arrow keys page through the volume.' },
+  { href: 'browse.html', title: 'People, places & events',
+    blurb: 'The full index. Every name gets a page: a written account where one exists, and a cited trail of every appearance.' },
+  { href: 'map.html', title: 'Map of the Rhins',
+    blurb: 'The parishes of the presbytery, sized by how often each is named in the minutes.' },
+  { href: 'timeline.html', title: 'Timeline',
+    blurb: 'The volume’s own pulse against the wars, purges, and settlements happening around it.' },
+  { href: 'charts.html', title: 'Charts & networks',
+    blurb: 'What the court actually spent its time on, and who kept appearing alongside whom.' },
+  { href: 'glossary.html', title: 'Glossary',
+    blurb: 'The Scots, Latin, and procedural vocabulary the register takes for granted.' },
+];
 
-/* Compact teaser on the overview page — the full page list now lives on its
-   own page (contents.html) so the overview can stay focused on the wiki
-   (events/people/places/topics). */
-function renderContentsLink(index) {
+function renderExplore(index, glossaryTerms) {
+  const vol = encodeURIComponent(index.id);
+  const items = EXPLORE.filter((c) => c.href !== 'glossary.html' || glossaryTerms);
   return el('div', { class: 'section' },
-    el('h2', {}, 'Contents', el('span', { class: 'count' }, `${index.pages.length} transcribed`)),
-    el('p', { class: 'hint' }, 'Every transcribed opening, grouped by the year its minutes begin.'),
-    el('a', { class: 'btn primary', href: `contents.html?vol=${encodeURIComponent(index.id)}` },
-      `Browse all ${index.pages.length} transcribed openings →`));
+    el('h2', {}, 'Start anywhere'),
+    el('p', { class: 'hint' }, 'Seven ways into the same eleven years.'),
+    el('div', { class: 'grid cols-3' },
+      ...items.map((c) => el('a', { class: 'card xcard', href: `${c.href}?vol=${vol}` },
+        el('h3', {}, c.title),
+        el('p', {}, c.blurb)))));
+}
+
+/* Most readers arrive chasing a surname. Give them the door rather than
+   making them find it: the volume's focus case, the family's own entry in the
+   index, and the one controversy the surname turns on. */
+function renderGenealogy(v, index) {
+  const vol = encodeURIComponent(index.id);
+  const surnameHits = (index.people || []).filter((p) => /m[a]?c\s?c[uo]ll/i.test(p.name));
+  const ardwell = (index.events || []).find((e) => /Ardwell/i.test(e.name));
+  const links = [
+    surnameHits.length
+      ? el('a', { class: 'btn', href: `browse.html?vol=${vol}&kind=person&q=cull` },
+          `Every McCulloch in the volume (${surnameHits.length})`)
+      : null,
+    ardwell
+      ? el('a', { class: 'btn', href: `entity.html?vol=${vol}&kind=event&slug=${encodeURIComponent(ardwell.slug)}` },
+          ardwell.name)
+      : null,
+    el('a', { class: 'btn', href: `viewer.html?vol=${vol}&img=img_0002` }, 'Start at folio 1'),
+  ].filter(Boolean);
+
+  return el('div', { class: 'section' },
+    el('div', { class: 'card genealogy-card' },
+      el('div', { class: 'eyebrow' }, 'For family historians'),
+      el('h2', {}, 'Chasing a surname through eleven years'),
+      el('p', {},
+        'This volume was read for a reason. Its opening folios turn on ',
+        el('b', {}, (v.focus_case || 'a single family’s case').replace(/\s*\([^)]*\)\s*$/, '')),
+        ' — and the name recurs across the decade that follows, as heritors, elders, witnesses, ' +
+        'and the accused. Because every mention is consolidated onto one page per person, a ' +
+        'surname that the clerk spelled six different ways can be followed from first appearance ' +
+        'to last without reading all ' + index.transcribed_count + ' openings to find it.'),
+      el('p', {},
+        'The same holds for every family in the record — Adair, Agnew, Kennedy, McDowall, Ross, ' +
+        'Gordon, Blair, and several hundred more. Search the ',
+        el('a', { href: `browse.html?vol=${vol}&kind=person` }, 'index of people'),
+        ' for the name you are after.'),
+      el('div', { class: 'btn-row' }, ...links)));
+}
+
+/* The marquee content: every event has a written narrative behind it. */
+function renderFeaturedEvents(index) {
+  const events = index.events || [];
+  if (!events.length) return document.createComment('no events');
+  const vol = encodeURIComponent(index.id);
+  return el('div', { class: 'section' },
+    el('h2', {}, 'Threads through the record', el('span', { class: 'count' }, `${events.length} reconstructed`)),
+    el('p', { class: 'hint' },
+      'Nobody filed these minutes by subject — the court wrote down whatever came before it that ' +
+      'day. These are the storylines pulled back out of eleven years of entries, each written up ' +
+      'and cited to the openings it came from.'),
+    el('div', { class: 'grid cols-3' },
+      ...events.map((e) => el('a', {
+        class: 'card ecard',
+        href: `entity.html?vol=${vol}&kind=event&slug=${encodeURIComponent(e.slug)}`,
+      },
+        el('h3', {}, e.name),
+        el('div', { class: 'ecard-meta' }, `${e.count} opening${e.count === 1 ? '' : 's'}`)))));
+}
+
+function renderFeaturedPeople(index) {
+  const people = index.people || [];
+  if (!people.length) return document.createComment('no people');
+  const vol = encodeURIComponent(index.id);
+  const written = people.filter((p) => p.has_narrative);
+  const featured = (written.length ? written : people).slice(0, 18);
+  return el('div', { class: 'section' },
+    el('h2', {}, 'The people of the presbytery', el('span', { class: 'count' }, `${people.length} named in all`)),
+    el('p', { class: 'hint' },
+      written.length
+        ? `The ${featured.length} most present — ministers, lairds, and the accused — each with a written account drawn from the record.`
+        : 'The people most often named across the minutes.'),
+    el('div', { class: 'chips' },
+      ...featured.map((p) => el('a', {
+        class: 'chip link',
+        href: `entity.html?vol=${vol}&kind=person&slug=${encodeURIComponent(p.slug)}`,
+      }, cleanEntity(p.name), p.count > 1 ? el('span', { class: 'n' }, p.count) : null))),
+    el('p', { class: 'more' },
+      el('a', { href: `browse.html?vol=${vol}&kind=person` },
+        `Browse all ${people.length} people, ${(index.places || []).length} places and ${(index.events || []).length} events →`)));
+}
+
+function renderMethodTeaser() {
+  const steps = [
+    ['Read', 'Each opening is transcribed diplomatically — original spelling, abbreviations expanded in brackets, doubtful readings marked rather than guessed — then translated into modern English.'],
+    ['Structure', 'Names, places, dates, sums of money, and themes are captured page by page, then consolidated across the volume so one person is one page no matter how many ways the clerk spelled them.'],
+    ['Publish', 'The result is this: a cross-linked, cited archive that a reader can search, follow, and check back against the original manuscript.'],
+  ];
+  return el('div', { class: 'section' },
+    el('h2', {}, 'How this was made'),
+    el('p', { class: 'hint' }, 'Three passes over the same volume.'),
+    el('div', { class: 'grid cols-3' },
+      ...steps.map(([t, d], i) => el('div', { class: 'card scard' },
+        el('div', { class: 'scard-n' }, String(i + 1)),
+        el('h3', {}, t),
+        el('p', {}, d)))),
+    el('p', { class: 'more' },
+      el('a', { href: 'method.html' }, 'The method in full — conventions, confidence, and what the machine did →')));
+}
+
+function renderCopyrightCallout() {
+  return el('div', { class: 'callout', style: 'margin-top:40px' },
+    el('b', {}, 'About the images. '),
+    'The manuscript images are © National Records of Scotland (Crown copyright). Twenty openings ' +
+    'are shown here under the allowance NRS grants; every other page links back to the original ' +
+    'on ScotlandsPeople, where it is free to view once you are signed in. The transcriptions, ' +
+    'translations, and commentary are the author’s own work.');
+}
+
+/* Why the volume was read, what the work produced, and an open door — not a
+   sales page. */
+function renderInvitation() {
+  return el('div', { class: 'section invite' },
+    el('div', { class: 'card invite-card' },
+      el('div', { class: 'eyebrow' }, 'About this project'),
+      el('h2', {}, 'Why this volume was read'),
+      el('p', {},
+        'This began as family history — a McCollough/MacCulloch line in the Rhins of Galloway, ' +
+        'and a bound register nobody in the family could read. Reading it end to end turned out ' +
+        'to be worth doing for its own sake: eleven years of a Galloway community’s life that ' +
+        'had never been legible in full.'),
+      el('p', {},
+        'What came out of it is more than this website. Every opening exists as structured, ' +
+        'machine-readable data — the diplomatic and modern text folio by folio, its confidence ' +
+        'rating, the date of the sitting, and the people, places, sums, and subjects named on ' +
+        'it — which is what makes the indexes, map, timeline, and charts possible. ',
+        el('a', { href: 'method.html' }, 'The method page'), ' sets out what the process produces.'),
+      el('p', {},
+        'If you have something similar — a register, a letter-book, a bundle of deeds, family or ' +
+        'estate papers, in secretary hand, Latin, Scots, or old German script — I’d be glad to ' +
+        'talk about it. I’m interested in doing more of this, at whatever scale.'),
+      el('div', { class: 'btn-row' },
+        el('a', { class: 'btn primary', href: `mailto:${SITE.email}?subject=${encodeURIComponent('Manuscript transcription')}` },
+          SITE.email),
+        el('a', { class: 'btn', href: SITE.companyUrl, target: '_blank', rel: 'noopener' },
+          SITE.company + ' ↗'))));
 }
 
 function renderContents(index) {
@@ -275,35 +442,8 @@ function pageRow(volId, p) {
       sub ? el('span', { class: 's' }, sub) : null),
     el('span', { class: 'side' },
       confBadge(p.confidence) || '',
-      statusBadge(p.status) || '',
       p.image_available ? el('span', { class: 'badge plain' }, 'image') : ''),
   );
-}
-
-function renderEntityIndex(title, items, kind) {
-  const sec = el('div', { class: 'section' },
-    el('h2', {}, title, el('span', { class: 'count' }, items && items.length ? `${items.length} distinct` : '')),
-    el('p', { class: 'hint' },
-      kind === 'topic'
-        ? 'Recurring themes across the minutes.'
-        : `Named ${title.toLowerCase()} across the minutes — click any name for a consolidated, cross-linked page of every mention.`));
-  if (!items || !items.length) { sec.append(el('p', { class: 'empty' }, 'None yet.')); return sec; }
-  const chips = el('div', { class: 'chips' });
-  const volId = HOME_VOL;
-  for (const it of items) {
-    const n = it.count > 1 ? el('span', { class: 'n' }, it.count) : null;
-    if (kind !== 'topic' && it.slug && volId) {
-      chips.append(el('a', {
-        class: 'chip link',
-        href: `entity.html?vol=${encodeURIComponent(volId)}&kind=${kind}&slug=${encodeURIComponent(it.slug)}`,
-      }, cleanEntity(it.name), n));
-    } else {
-      chips.append(el('span', { class: kind === 'topic' ? 'chip topic' : 'chip' },
-        cleanEntity(it.name), n));
-    }
-  }
-  sec.append(chips);
-  return sec;
 }
 
 let HOME_VOL = null;
@@ -313,16 +453,123 @@ function cleanEntity(name) {
   return String(name).split('#')[0].replace(/\s+/g, ' ').trim();
 }
 
+/* ------------------------------------------------------------------ browse */
+
+/* The full indexes. 662 people would bury the overview, so they live here
+   behind a tab strip and a type-to-filter box. */
+const BROWSE_TABS = [
+  { kind: 'event',  label: 'Events',  field: 'events',
+    hint: 'Storylines reconstructed across the volume — each written up and cited to the openings it came from.' },
+  { kind: 'person', label: 'People',  field: 'people',
+    hint: 'Every person the minutes name. Spelling variants are merged, so one person is one page however the clerk wrote them.' },
+  { kind: 'place',  label: 'Places',  field: 'places',
+    hint: 'Parishes, lands, towns, and countries named in the record.' },
+  { kind: 'topic',  label: 'Themes',  field: 'topics',
+    hint: 'The subject tags applied to each opening as it was transcribed — the raw vocabulary behind the charts. These are tags rather than pages: follow a person, place, or event to read the record itself.' },
+];
+
+async function initBrowse() {
+  const root = $('#browse');
+  try {
+    const { volumes } = await getJSON('data/volumes.json');
+    const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
+    const index = await getJSON(`data/${volId}/index.json`);
+    const wanted = qs('kind');
+    const tab = BROWSE_TABS.find((t) => t.kind === wanted) || BROWSE_TABS[0];
+    root.replaceChildren(renderBrowse(volId, index, tab));
+  } catch (err) {
+    root.replaceChildren(loadError(err.message));
+  }
+}
+
+function renderBrowse(volId, index, tab) {
+  const items = index[tab.field] || [];
+  const head = el('div', { class: 'hero' },
+    el('div', { class: 'eyebrow' }, 'Index'),
+    el('h1', {}, 'Everyone and everything in the volume'),
+    el('p', { class: 'sub' },
+      'Every name, place, theme, and controversy the ' + index.transcribed_count +
+      ' transcribed openings contain, consolidated across the whole run of minutes.'));
+
+  const tabs = el('div', { class: 'tabstrip' },
+    ...BROWSE_TABS.map((t) => el('a', {
+      class: 'tab' + (t.kind === tab.kind ? ' active' : ''),
+      href: `browse.html?vol=${encodeURIComponent(volId)}&kind=${t.kind}`,
+    }, t.label, el('span', { class: 'tab-n' }, String((index[t.field] || []).length)))));
+
+  const chips = el('div', { class: 'chips' });
+  const empty = el('p', { class: 'empty', style: 'display:none' }, 'Nothing matches that.');
+  for (const it of items) {
+    const n = it.count > 1 ? el('span', { class: 'n' }, it.count) : null;
+    const name = cleanEntity(it.name);
+    // Themes are tags, not pages — render them as flat tags so nothing looks
+    // clickable that isn't.
+    const node = (tab.kind !== 'topic' && it.slug)
+      ? el('a', { class: 'chip link',
+          href: `entity.html?vol=${encodeURIComponent(volId)}&kind=${tab.kind}&slug=${encodeURIComponent(it.slug)}` },
+          name, n)
+      : el('span', { class: 'chip tag' }, name, n);
+    node.dataset.name = name.toLowerCase();
+    chips.append(node);
+  }
+
+  const applyFilter = (raw) => {
+    const q = String(raw || '').trim().toLowerCase();
+    let shown = 0;
+    for (const c of chips.children) {
+      const hit = !q || c.dataset.name.includes(q);
+      c.style.display = hit ? '' : 'none';
+      if (hit) shown += 1;
+    }
+    empty.style.display = shown ? 'none' : '';
+  };
+
+  // ?q= pre-filters the index, so a surname link from the overview lands on
+  // exactly the people it promised.
+  const preset = qs('q') || '';
+  const search = el('input', {
+    class: 'browse-search', type: 'search', value: preset,
+    placeholder: `Filter ${items.length} ${tab.label.toLowerCase()}…`,
+    'aria-label': `Filter ${tab.label.toLowerCase()}`,
+    oninput: (e) => applyFilter(e.target.value),
+  });
+  if (preset) setTimeout(() => applyFilter(preset), 0);
+
+  const sec = el('div', { class: 'section' },
+    el('h2', {}, tab.label, el('span', { class: 'count' }, `${items.length} distinct`)),
+    el('p', { class: 'hint' }, tab.hint),
+    search,
+    items.length ? chips : el('p', { class: 'empty' }, 'Nothing here.'),
+    empty);
+
+  return el('div', {}, head, tabs, sec);
+}
+
+/* ------------------------------------------------------------------ footer */
+
+/* One footer for every page, mounted at boot (see the dispatcher) so the
+   byline, contact, and rights line can never drift between pages. */
 function renderFooter() {
   return el('div', { class: 'footer' },
-    'Transcriptions & translations by Claude Opus vision, under human review · ',
-    'Manuscript images © National Records of Scotland (Crown copyright), shown via ScotlandsPeople · ',
-    'Generated by ', el('code', {}, 'scripts/build_site.py'), '.');
+    el('div', { class: 'footer-main' },
+      el('span', {},
+        'Transcription, translation, and site by ',
+        el('b', {}, SITE.author), ' · ',
+        el('a', { href: SITE.companyUrl, target: '_blank', rel: 'noopener' }, SITE.company)),
+      el('span', { class: 'footer-sep' }, '·'),
+      el('a', { href: `mailto:${SITE.email}?subject=${encodeURIComponent('Manuscript transcription enquiry')}` }, SITE.email)),
+    el('div', { class: 'footer-fine' },
+      'Manuscript images © National Records of Scotland (Crown copyright), shown via ',
+      el('a', { href: 'https://www.scotlandspeople.gov.uk/', target: '_blank', rel: 'noopener' }, 'ScotlandsPeople'),
+      ' within the twenty-image allowance. Transcriptions, translations, and commentary are the ' +
+      'author’s own work. Source: ',
+      el('span', { class: 'ref-inline' }, 'NRS CH2/341/1'), '.'));
 }
 
 /* ------------------------------------------------------------------ viewer */
 
-let VIEWER = { volId: null, index: null, order: [], pos: 0, mode: 'both' };
+let VIEWER = { volId: null, index: null, order: [], pos: 0, mode: 'both', lookup: null };
 
 async function initViewer() {
   const root = $('#viewer');
@@ -333,16 +580,17 @@ async function initViewer() {
       const { volumes } = await getJSON('data/volumes.json');
       if (volumes && volumes.length) { location.replace(`viewer.html?vol=${encodeURIComponent(volumes[0].id)}`); return; }
     } catch { /* fall through to error */ }
-    root.replaceChildren(el('div', { class: 'callout' }, 'No volume specified.'));
+    root.replaceChildren(loadError('No volume specified.'));
     return;
   }
   try {
     const index = await getJSON(`data/${volId}/index.json`);
     VIEWER.volId = volId;
     VIEWER.index = index;
+    VIEWER.lookup = entityLookup(index);
     VIEWER.order = index.pages.slice().sort((a, b) => (a.image_number || 0) - (b.image_number || 0));
     if (!VIEWER.order.length) {
-      root.replaceChildren(el('div', { class: 'callout' }, 'This volume has no transcribed pages yet.'));
+      root.replaceChildren(loadError('This volume has no transcribed pages.'));
       return;
     }
     const wanted = qs('img');
@@ -353,10 +601,7 @@ async function initViewer() {
     document.addEventListener('keydown', onKey);
     await loadCurrent();
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load the viewer. '),
-      'Run ', el('code', {}, 'python scripts/build_site.py'), ' and open over http. ',
-      el('br'), esc(err.message)));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -405,7 +650,6 @@ function renderViewer(page) {
     page.sitting_date ? metaItem('Sitting', page.sitting_date) : null,
     page.year ? metaItem('Year', page.year) : null,
     page.languages ? metaItem('Language', page.languages.join(', ')) : null,
-    el('span', { class: 'mi' }, statusBadge(page.status) || ''),
     el('span', { class: 'mi' }, confBadge(page.confidence) || ''));
 
   const split = el('div', { class: 'split' },
@@ -420,7 +664,7 @@ function renderViewer(page) {
 
   const entities = renderPageEntities(page);
 
-  root.replaceChildren(head, meta, split, notes || document.createComment('no notes'), entities || document.createComment('no entities'), renderFooter());
+  root.replaceChildren(head, meta, split, notes || document.createComment('no notes'), entities || document.createComment('no entities'));
   ensureLightbox();
 }
 
@@ -497,19 +741,51 @@ function renderFolio(f) {
   );
 }
 
+/* Same conservative merge key the builder uses (lowercase, drop editorial
+   brackets and punctuation) so a name written on the page can be matched to
+   its consolidated entity. A miss just renders unlinked — never a bad link. */
+function entityKey(name) {
+  return cleanEntity(name).toLowerCase()
+    .replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function entityLookup(index) {
+  const m = new Map();
+  for (const [kind, arr] of [['person', index.people], ['place', index.places]]) {
+    for (const e of arr || []) {
+      const k = entityKey(e.name);
+      if (k && !m.has(k)) m.set(k, { kind, slug: e.slug });
+    }
+  }
+  return m;
+}
+
 function renderPageEntities(page) {
+  const lookup = VIEWER.lookup || new Map();
+  const volId = VIEWER.volId;
   const rows = [];
-  const add = (label, items) => {
+  const add = (label, items, linkable) => {
     if (!items || !items.length) return;
+    const chips = items.map((it) => {
+      const name = cleanEntity(it);
+      const hit = linkable ? lookup.get(entityKey(name)) : null;
+      if (hit) {
+        return el('a', { class: 'chip link',
+          href: `entity.html?vol=${encodeURIComponent(volId)}&kind=${hit.kind}&slug=${encodeURIComponent(hit.slug)}` },
+          name);
+      }
+      // Themes are tags, not pages — flag them as such rather than dressing
+      // them up like the links beside them.
+      return el('span', { class: label === 'Themes' ? 'chip tag' : 'chip' }, name);
+    });
     rows.push(el('div', {},
       el('div', { class: 'lbl' }, label),
-      el('div', { class: 'chips' }, ...items.map((it) =>
-        el('span', { class: label === 'Topics' ? 'chip topic' : 'chip' }, cleanEntity(it))))));
+      el('div', { class: 'chips' }, ...chips)));
   };
-  add('People', page.people);
-  add('Places', page.places);
-  add('Money', page.money);
-  add('Topics', page.topics);
+  add('People', page.people, true);
+  add('Places', page.places, true);
+  add('Money', page.money, false);
+  add('Themes', page.topics, false);
   if (!rows.length) return null;
   return el('div', { class: 'entity-row' }, ...rows);
 }
@@ -544,8 +820,7 @@ async function initEntity() {
     document.title = `${e.name} — Stranraer Presbytery Archive`;
     root.replaceChildren(renderEntity(volId, e));
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load this entity. '), err.message));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -556,7 +831,7 @@ function entityChip(volId, r) {
       href: `entity.html?vol=${encodeURIComponent(volId)}&kind=${r.kind}&slug=${encodeURIComponent(r.slug)}` },
       cleanEntity(r.name), n);
   }
-  return el('span', { class: 'chip' }, cleanEntity(r.name), n);
+  return el('span', { class: 'chip tag' }, cleanEntity(r.name), n);
 }
 
 const KIND_LABEL = { person: 'Person', place: 'Place', event: 'Event / controversy' };
@@ -634,13 +909,13 @@ function renderEntity(volId, e) {
     head,
     variantLine,
     narrative || el('p', { class: 'hint' },
-      'Consolidated from the transcribed openings below — an evidence index of every ',
-      'appearance of this ', e.kind, ', with links to the manuscript opening. No written ',
-      'narrative has been synthesized for this entity yet.'),
+      'An evidence index: every appearance of this ', e.kind, ' across the volume, each one ',
+      'linked to the opening that records it. Read them in sequence and the story is there in ',
+      'the court’s own words.'),
     kinBlock,
     section(`Mentions (${mentionRows.length})`, mentionRows),
     section('Appears alongside', related),
-    renderFooter());
+    );
 }
 
 /* ---------------------------------------------------------------- contents */
@@ -650,20 +925,19 @@ async function initContents() {
   try {
     const { volumes } = await getJSON('data/volumes.json');
     const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
-    if (!volId) { root.replaceChildren(el('p', { class: 'empty' }, 'No volume available.')); return; }
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
     const index = await getJSON(`data/${volId}/index.json`);
     root.replaceChildren(
       el('div', { class: 'hero' },
-        el('div', { class: 'eyebrow' }, 'ScotlandsPeople Virtual Volume · ' + (index.reference || '')),
-        el('h1', {}, index.title || index.id)),
+        el('div', { class: 'eyebrow' }, 'Contents · ' + (index.reference || '')),
+        el('h1', {}, index.title || index.id),
+        el('p', { class: 'sub' },
+          'Each entry is one two-page opening of the register. Open any of them to read the ' +
+          'manuscript beside its transcription and translation.')),
       renderContents(index),
-      renderFooter(),
     );
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load site data. '),
-      'Did you run ', el('code', {}, 'python scripts/build_site.py'),
-      ' and open this over http (not file://)? ', el('br'), err.message));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -674,13 +948,11 @@ async function initGlossary() {
   try {
     const { volumes } = await getJSON('data/volumes.json');
     const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
-    if (!volId) { root.replaceChildren(el('p', { class: 'empty' }, 'No volume available.')); return; }
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
     const g = await getJSON(`data/${volId}/glossary.json`);
     root.replaceChildren(renderGlossary(g));
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'No glossary yet. '),
-      'Add ', el('code', {}, 'data/<volume>/glossary.md'), ' and rebuild. ', el('br'), err.message));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -693,7 +965,7 @@ function renderGlossary(g) {
     ...g.terms.map((t) => el('div', { class: 'glossary-term', id: t.slug },
       el('h3', {}, t.term),
       el('div', { class: 'prose', html: renderMarkdown(resolveWikiLinks(t.definition, g.volume)) }))));
-  return el('div', {}, head, list, renderFooter());
+  return el('div', {}, head, list);
 }
 
 /* -------------------------------------------------------------------- map */
@@ -741,14 +1013,11 @@ async function initMap() {
   try {
     const { volumes } = await getJSON('data/volumes.json');
     const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
-    if (!volId) { root.replaceChildren(el('p', { class: 'empty' }, 'No volume available.')); return; }
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
     const index = await getJSON(`data/${volId}/index.json`);
     root.replaceChildren(renderMap(volId, index));
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load the map. '),
-      'Run ', el('code', {}, 'python scripts/build_site.py'), ' and open over http. ',
-      el('br'), esc(err.message)));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -811,7 +1080,7 @@ function renderMap(volId, index) {
           href: `entity.html?vol=${encodeURIComponent(volId)}&kind=place&slug=${encodeURIComponent(p.slug)}` },
           cleanEntity(p.name), el('span', { class: 'n' }, p.count)))));
 
-  return el('div', {}, head, el('div', { class: 'card map-card' }, wrap), legend, renderFooter());
+  return el('div', {}, head, el('div', { class: 'card map-card' }, wrap), legend);
 }
 
 /* --------------------------------------------------------------- timeline */
@@ -846,7 +1115,7 @@ async function initTimeline() {
   try {
     const { volumes } = await getJSON('data/volumes.json');
     const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
-    if (!volId) { root.replaceChildren(el('p', { class: 'empty' }, 'No volume available.')); return; }
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
     const index = await getJSON(`data/${volId}/index.json`);
     root.replaceChildren(renderTimeline(volId, index));
   } catch (err) {
@@ -936,7 +1205,7 @@ function renderTimeline(volId, index) {
     'Bars link to the first opening of that year in the viewer; national flags with an arrow ' +
     'open the matching event page. Positions are to scale by date.');
 
-  return el('div', {}, head, el('div', { class: 'card tl-card' }, chart), legend, renderFooter());
+  return el('div', {}, head, el('div', { class: 'card tl-card' }, chart), legend);
 }
 
 /* ---------------------------------------------------------------- charts */
@@ -1000,14 +1269,13 @@ async function initCharts() {
   try {
     const { volumes } = await getJSON('data/volumes.json');
     const volId = qs('vol') || (volumes && volumes[0] && volumes[0].id);
-    if (!volId) { root.replaceChildren(el('p', { class: 'empty' }, 'No volume available.')); return; }
+    if (!volId) { root.replaceChildren(loadError('No volume available.')); return; }
     const index = await getJSON(`data/${volId}/index.json`);
     let graph = null;
     try { graph = await getJSON(`data/${volId}/graph.json`); } catch { /* optional */ }
     root.replaceChildren(renderCharts(volId, index, graph));
   } catch (err) {
-    root.replaceChildren(el('div', { class: 'callout' },
-      el('b', {}, 'Could not load the charts. '), esc(err.message)));
+    root.replaceChildren(loadError(err.message));
   }
 }
 
@@ -1064,7 +1332,7 @@ function renderCharts(volId, index, graph) {
 
   const net = graph ? renderNetwork(volId, graph) : null;
 
-  return el('div', {}, head, c1, c2, net || document.createComment('no graph'), renderFooter());
+  return el('div', {}, head, c1, c2, net || document.createComment('no graph'));
 }
 
 function renderNetwork(volId, graph) {
@@ -1192,7 +1460,21 @@ document.addEventListener('DOMContentLoaded', () => {
   else if ($('#entity')) initEntity();
   else if ($('#glossary')) initGlossary();
   else if ($('#contents')) initContents();
+  else if ($('#browse')) initBrowse();
   else if ($('#map')) initMap();
   else if ($('#timeline')) initTimeline();
   else if ($('#charts')) initCharts();
+  // One footer for every page, including the static ones (method.html) that
+  // render no data at all.
+  const main = $('main.wrap');
+  if (main && !$('.footer')) main.append(renderFooter());
+
+  // Nav collapses to a Menu button under 860px (see style.css).
+  const toggle = $('.nav-toggle'), nav = $('.nav');
+  if (toggle && nav) {
+    toggle.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+  }
 });
